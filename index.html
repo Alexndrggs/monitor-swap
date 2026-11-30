@@ -56,7 +56,7 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 <div class="wrap">
   <header>
     <h1 style="text-align:center;width:100%">Monitor de posiciones Uniswap (v2, v3 y v4)</h1>
-    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon o BNB Chain; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). Tus valores y registros se guardan en este navegador (no se envían a ningún servidor).</p>
+    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon o BNB Chain; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). Tus valores se guardan en este navegador (no se envían a ningún servidor).</p>
   </header>
 
   <section class="card">
@@ -152,11 +152,6 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
       </section>
     </div>
 
-    <section class="card">
-      <h2>Registro de entrada</h2>
-      <p class="note">Se guarda un registro por posición en este navegador y se actualiza cada vez que cambias un dato de entrada. Descárgalo como CSV para abrirlo en Excel. Cada navegador o dispositivo guarda sus propios registros.</p>
-      <div class="bar"><button id="btnCsv">Descargar CSV</button><button id="btnClearHist">Borrar registros</button><span class="note" id="histNote"></span></div>
-    </section>
 
     <section class="card">
       <h2>Cómo se calcula</h2>
@@ -1011,23 +1006,7 @@ $('btnInvert').addEventListener('click', () => {
 });
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 
-// ---------- registro de entrada ----------
-async function persistEntry() {
-  if (!current || !current.entry) return;
-  try { const r = await server('saveEntry', current.entry); $('histNote').textContent = 'Registro guardado (' + r.count + (r.count === 1 ? ' posición' : ' posiciones') + ' en este navegador).'; }
-  catch (e) { $('histNote').textContent = 'No se pudo guardar el registro: ' + e.message; }
-}
-$('btnClearHist').addEventListener('click', async () => {
-  if (!confirm('¿Borrar todos los registros de entrada guardados en este navegador?')) return;
-  await server('clearEntries'); $('histNote').textContent = 'Registros borrados.';
-});
-$('btnCsv').addEventListener('click', async () => {
-  const csv = await server('entriesCsv');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'registros-uniswap.csv'; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
+function persistEntry() {} // el cuadro "Registro de entrada" se eliminó
 
 $('chkFees').addEventListener('change', () => { if (current) render(); });
 
