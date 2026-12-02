@@ -1053,6 +1053,11 @@ async function regFetch(repo) {
     ? fetch('https://api.github.com/repos/' + repo + '/contents/' + file, { cache: 'no-store', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github.raw+json' } })
     : fetch('https://raw.githubusercontent.com/' + repo + '/HEAD/' + file, { cache: 'no-store' }));
   const r = await get('registro.csv');
+  if (r.status === 404 && tok) { // ¿el token ve el repositorio pero falta el archivo?
+    const rp = await fetch('https://api.github.com/repos/' + repo, { cache: 'no-store', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' } });
+    if (rp.ok) throw new Error('el repositorio ' + repo + ' existe y el token lo puede leer, pero todavía no tiene registro.csv. Ve a la pestaña Actions del repositorio y ejecuta "Run workflow"; si falla, abre la ejecución para ver el error.');
+    if (rp.status === 404) throw new Error('el token no puede ver ' + repo + '. Revisa que el nombre esté bien escrito y que, al crear el token, hayas elegido ese repositorio en "Only select repositories" (si creaste el repositorio después del token, edita el token y agrégalo).');
+  }
   if (!r.ok) throw regHttpError(r.status, repo, tok);
   let estado = '';
   try { const e = await get('estado.json'); if (e.ok) estado = await e.text(); } catch (e) { /* opcional */ }
