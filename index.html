@@ -439,9 +439,8 @@ async function positionsOf(wallet, net) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(wallet)) throw new Error('Dirección no válida');
   var w = wallet.toLowerCase();
   var n = Number(big_(words_((await rpcBatch_([ec_(N.npm3, '0x70a08231' + pad_(w))]))[0])[0]));
-  n = Math.min(n, 50);
   if (!n) return [];
-  var idCalls = []; for (var i = 0; i < n; i++) idCalls.push(ec_(N.npm3, '0x2f745c59' + pad_(w) + hexN_(i)));
+  var idCalls = []; for (var i = Math.max(0, n - 50); i < n; i++) idCalls.push(ec_(N.npm3, '0x2f745c59' + pad_(w) + hexN_(i))); // las 50 más recientes
   var ids = (await rpcBatch_(idCalls)).map(function (h) { return big_(words_(h)[0]).toString(); });
   var ps = await rpcBatch_(ids.map(function (id) { return ec_(N.npm3, '0x99fbab88' + hexN_(id)); }));
   return ids.map(function (id, i) { var p = words_(ps[i]); return { id: id, fee: Number(big_(p[4])), active: big_(p[7]) > BigInt(0) }; });
@@ -987,18 +986,19 @@ $('btnWallet').addEventListener('click', async () => {
   const list = [];
   if (r3.status === 'fulfilled') r3.value.forEach((p) => list.push(Object.assign({ v: 'v3' }, p)));
   if (r4.status === 'fulfilled') r4.value.forEach((p) => list.push(Object.assign({ v: 'v4' }, p)));
-  list.sort((a, b) => (b.active - a.active));
-  list.forEach((p) => {
+  const vacias = list.filter((p) => !p.active).length; // solo se muestran las posiciones con liquidez
+  const activas = list.filter((p) => p.active);
+  activas.forEach((p) => {
     const c = document.createElement('span'); c.className = 'chip';
-    c.textContent = '(' + p.v.toUpperCase() + ') #' + p.id + (p.pair ? ' · ' + p.pair : '') + ' · ' + nf(2).format(p.fee / 10000) + '% · ' + (p.active ? 'activa' : 'vacía');
+    c.textContent = '(' + p.v.toUpperCase() + ') #' + p.id + (p.pair ? ' · ' + p.pair : '') + ' · ' + nf(2).format(p.fee / 10000) + '%';
     c.addEventListener('click', () => { const kk = makeKey(net, p.v, p.id); setSel(kk); load(kk); });
     box.appendChild(c);
   });
   const errs = [];
   if (r3.status === 'rejected') errs.push('v3: ' + r3.reason.message);
   if (r4.status === 'rejected') errs.push('v4: ' + r4.reason.message + ' (la búsqueda v4 usa Blockscout; puedes cargar la posición escribiendo su ID)');
-  const n3 = list.filter((p) => p.v === 'v3').length, n4 = list.filter((p) => p.v === 'v4').length;
-  status((list.length ? 'Encontradas: ' + n3 + ' en v3 y ' + n4 + ' en v4. Pulsa una para cargarla.' : 'Esta wallet no tiene posiciones Uniswap v3 ni v4 en ' + (NET_NAMES[net] || net) + '.') + (errs.length ? ' No se pudo buscar en ' + errs.join(' · ') : ''), errs.length > 0 && !list.length);
+  const n3 = activas.filter((p) => p.v === 'v3').length, n4 = activas.filter((p) => p.v === 'v4').length;
+  status((activas.length ? 'Posiciones activas: ' + n3 + ' en v3 y ' + n4 + ' en v4. Pulsa una para cargarla.' : 'Esta wallet no tiene posiciones activas de Uniswap v3 ni v4 en ' + (NET_NAMES[net] || net) + '.') + (vacias ? ' Se ocultaron ' + vacias + (vacias === 1 ? ' posición cerrada (sin liquidez).' : ' posiciones cerradas (sin liquidez).') : '') + (errs.length ? ' No se pudo buscar en ' + errs.join(' · ') : ''), errs.length > 0 && !activas.length);
 });
 const bind = (id, key, num) => $(id).addEventListener('change', () => {
   if (!current) return; const v = $(id).value;
