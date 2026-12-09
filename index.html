@@ -2,14 +2,23 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Monitor Uniswap</title>
+<meta name="theme-color" content="#2f6fdf" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Monitor Uniswap">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--bg:#f7f6f3;--panel:#fff;--fg:#1f1e1b;--muted:#6b6862;--line:#e4e1da;--ok:#1a7f4b;--bad:#b42318;--warn:#a15c07;--c1:#2f6fdf;--c2:#d97a18;--c3:#7a5cc7;--band:rgba(47,111,223,.08);--grid:#ecebe6;--input:#fff}
 @media (prefers-color-scheme: dark){:root{--bg:#161614;--panel:#201f1d;--fg:#ecebe6;--muted:#a3a09a;--line:#34322e;--ok:#4cc38a;--bad:#f2766b;--warn:#e7a54a;--c1:#6b9bff;--c2:#f0a050;--c3:#a98bf0;--band:rgba(107,155,255,.1);--grid:#2b2a27;--input:#181816}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;line-height:1.4}
-.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
+.wrap{max-width:1200px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:16px}
 h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:1.7rem;margin:0;text-align:center}
 h2{font-size:1rem;font-weight:600;margin:0}
 .note{color:var(--muted);font-size:.8rem;margin:0}
@@ -1250,6 +1259,11 @@ function regFor(net, tipo, id) {
 }
 
 $('chkFees').addEventListener('change', () => { if (current) render(); });
+
+// Instalación como app: el service worker solo guarda el HTML para abrirla sin conexión.
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
 
 // start
 (async () => {
