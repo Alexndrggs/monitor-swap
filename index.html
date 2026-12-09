@@ -154,10 +154,31 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 
 
     <section class="card" id="regCard">
-      <h2>Registro diario (12:00 UTC)</h2>
-      <div class="bar"><label>Repositorio de GitHub del registro<input id="regRepo" placeholder="usuario/registro-defi" autocomplete="off" spellcheck="false"></label><label>Token de GitHub (solo lectura, para repositorio privado)<input id="regToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label><button id="btnReg">Actualizar registro</button></div>
-      <p class="note" id="regNote"></p>
+      <h2>Registro diario en Google Drive (12:00 GMT)</h2>
+      <p class="note">El script de Google escribe cada día, a las 12:00 GMT, una fila con las comisiones del día en USD y en cada token, y el acumulado hasta la fecha. Una pestaña por posición.</p>
+      <div class="bar">
+        <label>Enlace de la hoja de cálculo<input id="regSheet" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false"></label>
+        <label>URL del Web App (Apps Script)<input id="regWebApp" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
+        <label>Clave (si la pusiste en Config)<input id="regKey" type="password" placeholder="opcional" autocomplete="off"></label>
+      </div>
+      <div class="bar">
+        <button class="primary" id="btnRegSend">Enviar esta posición al registro</button>
+        <button id="btnRegSync">Actualizar registros</button>
+        <button id="btnRegOpen">Abrir la hoja</button>
+        <button id="btnRegCopy">Copiar fila para «Posiciones»</button>
+      </div>
+      <p class="status" id="regNote"></p>
       <div id="regBody"></div>
+      <details><summary class="note" style="cursor:pointer">Cómo se instala (una sola vez)</summary>
+        <ol class="note" style="margin:8px 0 0;padding-left:18px;line-height:1.6">
+          <li>Crea una hoja de cálculo en Drive: <b>Extensiones → Apps Script</b>.</li>
+          <li>Pega el archivo <b>RegistroUniswap.gs</b> y el <b>appsscript.json</b> (Configuración del proyecto → «Mostrar archivo de manifiesto»).</li>
+          <li>Ejecuta la función <b>instalar</b> y autoriza los permisos.</li>
+          <li>En la pestaña <b>Config</b> escribe tu wallet y, si quieres, una clave.</li>
+          <li>Opcional: <b>Implementar → Nueva implementación → Aplicación web</b> («Ejecutar como: yo», «Cualquier persona») y copia la URL <code>/exec</code>.</li>
+          <li>Pega arriba el enlace de la hoja. Al abrir cada posición pulsa <b>Enviar esta posición al registro</b>; sin Web App puedes usar <b>Copiar fila</b> y pegarla en la pestaña «Posiciones».</li>
+        </ol>
+      </details>
     </section>
 
     <section class="card">
@@ -696,7 +717,7 @@ async function load(key) {
   const sid = net === 'eth' ? sid0 : net + ':' + sid0;
   const k = makeKey(net, type, id), netName = NET_NAMES[net] || net;
   const cached = store.get('pos:' + sid, null);
-  regFor(netName, type === 'v2' ? null : '#' + id);
+  regFor(net, type, id);
   if (cached) { current = { pos: cached }; fillInputs(); render(); }
   status('Leyendo ' + type.toUpperCase() + ' #' + id + ' en ' + netName + '…');
   $('btnLoad').disabled = true;
@@ -1014,147 +1035,219 @@ $('btnInvert').addEventListener('click', () => {
 });
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 
+// ---------- registro diario en Google Drive (hoja de cálculo + Apps Script) ----------
+// La web solo envía los datos de apertura; quien escribe la fila diaria a las
+// 12:00 GMT es el script de Google (RegistroUniswap.gs), no este navegador.
 function persistEntry() {} // el cuadro "Registro de entrada" se eliminó
 
-// ---------- registro diario (lee registro.csv y estado.json del repositorio público de GitHub) ----------
-const REG = { data: null, red: null, pos: null, loading: null };
-const REG_COLS = ['Fecha (UTC)', 'Registro', 'Red', 'App', 'Tipo de pool', 'Posición', 'Par', 'Nivel de comisión', 'Cantidad token0', 'Token0', 'Cantidad token1', 'Token1',
-  'Precio token0 (USD)', 'Precio token1 (USD)', 'Valor posición (USD)', 'Días del periodo', 'Comisiones token0', 'Comisiones token1', 'Recompensas',
-  'Comisiones del periodo (USD)', 'Rendimiento del periodo %', 'APR %', 'Nota'];
-function regRepo() {
-  const v = ($('regRepo').value || '').trim().replace(/\.git$/, '');
-  const m = /github\.com\/([^\/\s]+)\/([^\/\s#?]+)/i.exec(v) || /^([\w.-]+)\/([\w.-]+)$/.exec(v);
-  return m ? m[1] + '/' + m[2] : '';
-}
-function regParseLine(line) {
-  const out = []; let cur = '', q = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
-    else if (ch === '"') q = true; else if (ch === ';') { out.push(cur); cur = ''; } else cur += ch;
-  }
-  out.push(cur); return out;
-}
-const regNum = (v) => (v == null || v === '' ? null : /^-?\d+(,\d+)?$/.test(v) ? Number(v.replace(',', '.')) : null);
-const regDate = (v) => { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(v || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] : (v || ''); };
+const REG = { data: null, at: null, cargando: null };
+const regNum = (v) => (v == null || v === '' || !isFinite(Number(v)) ? null : Number(v));
+const regFecha = (v) => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d:\d\d)/.exec(String(v || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] : String(v || '—'); };
 const regUsd = (v, d) => (v == null || !isFinite(v) ? '—' : '$' + v.toLocaleString('es-VE', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const regPct = (v) => (v == null || !isFinite(v) ? '—' : (v * 100).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + '%');
 const regAmt = (v) => (v == null || !isFinite(v) ? '—' : v.toLocaleString('es-VE', { maximumFractionDigits: v === 0 ? 0 : Math.abs(v) < 0.001 ? 10 : Math.abs(v) < 1 ? 6 : 4 }));
-function regHttpError(status, repo, tok) {
-  if (status === 401) return new Error('el token no es válido o venció. Crea uno nuevo en GitHub y pégalo aquí.');
-  if (status === 403) return new Error('el token no tiene permiso para leer ' + repo + ' (necesita Contents: Read-only) o GitHub limitó las consultas; intenta en unos minutos.');
-  if (status === 404) return new Error(tok ? 'no encontré registro.csv en ' + repo + '. Revisa el nombre del repositorio y que el token tenga acceso a él.' : 'no encontré registro.csv en ' + repo + '. Si el repositorio es privado, escribe el token de GitHub.');
-  return new Error('GitHub respondió ' + status);
+const regGmt = (d) => (!(d instanceof Date) || isNaN(d.getTime()) ? ''
+  : d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0') +
+    ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'));
+
+function regSheetUrl() {
+  const v = String($('regSheet').value || '').trim();
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v)) return v;
+  if (/^[-\w]{20,}$/.test(v)) return 'https://docs.google.com/spreadsheets/d/' + v + '/edit';
+  return '';
 }
-// Con token: API de GitHub (repositorio privado). Sin token: archivo público.
-async function regFetch(repo) {
-  const tok = String(store.get('regToken', '') || '').trim();
-  const get = (file) => (tok
-    ? fetch('https://api.github.com/repos/' + repo + '/contents/' + file, { cache: 'no-store', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github.raw+json' } })
-    : fetch('https://raw.githubusercontent.com/' + repo + '/HEAD/' + file, { cache: 'no-store' }));
-  const r = await get('registro.csv');
-  if (r.status === 404 && tok) { // ¿el token ve el repositorio pero falta el archivo?
-    const rp = await fetch('https://api.github.com/repos/' + repo, { cache: 'no-store', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' } });
-    if (rp.ok) throw new Error('el repositorio ' + repo + ' existe y el token lo puede leer, pero todavía no tiene registro.csv. Ve a la pestaña Actions del repositorio y ejecuta "Run workflow"; si falla, abre la ejecución para ver el error.');
-    if (rp.status === 404) throw new Error('el token no puede ver ' + repo + '. Revisa que el nombre esté bien escrito y que, al crear el token, hayas elegido ese repositorio en "Only select repositories" (si creaste el repositorio después del token, edita el token y agrégalo).');
-  }
-  if (!r.ok) throw regHttpError(r.status, repo, tok);
-  let estado = '';
-  try { const e = await get('estado.json'); if (e.ok) estado = await e.text(); } catch (e) { /* opcional */ }
-  return { csv: await r.text(), estado };
+function regWebAppUrl() {
+  const v = String($('regWebApp').value || '').trim();
+  return /^https?:\/\//i.test(v) ? v.replace(/\/+$/, '') : '';
 }
-async function regLoad(force) {
-  const repo = regRepo();
-  if (!repo) { REG.data = null; regRender(); return; }
-  if (REG.data && REG.data.repo === repo && !force) { regRender(); return; }
-  $('regNote').textContent = 'Leyendo el registro de ' + repo + '…';
+function regClave() { return String($('regKey').value || '').trim(); }
+function regKeyFor(net, tipo, id) { return String(net || 'eth').toLowerCase() + ':' + String(tipo || 'v3').toLowerCase() + ':' + String(id || '').toLowerCase(); }
+
+/** Posición que se está viendo, en la forma que espera la hoja. */
+function regDatos() {
+  if (!current) return null;
+  const pos = current.pos, c = cfgFor(pos.id);
+  const raw = String(pos.id).split(':').pop();
+  return {
+    red: pos.netName || 'Ethereum',
+    tipo: (pos.kind || 'v3').toLowerCase(),
+    par: pos.t0.symbol + '/' + pos.t1.symbol,
+    id: raw,
+    nivel: isFinite(pos.fee) ? pos.fee / 10000 : '',
+    apertura: c.open ? regGmt(new Date(c.open)) : '',
+    montoUsd: regNum(current.entry && current.entry.total),
+    t0: pos.t0.symbol, a0: current.entry ? regNum(current.entry.amt0) : null,
+    t1: pos.t1.symbol, a1: current.entry ? regNum(current.entry.amt1) : null,
+    wallet: String($('wallet').value || '').trim() || (pos.owner && pos.owner !== pos.pool && /^0x[0-9a-f]{40}$/i.test(pos.owner) ? pos.owner : '')
+  };
+}
+
+function regEntrada() { return regDatos() ? regDatos() : null; }
+
+/** Alta o actualización de la posición en la hoja (POST al Web App). */
+async function regEnviar() {
+  const p = regEntrada();
+  if (!p) { regNota('Carga una posición antes de enviarla al registro.', true); return; }
+  const url = regWebAppUrl();
+  if (!url) { regNota('Falta la URL del Web App. Puedes usar «Copiar fila» y pegarla en la pestaña «Posiciones».', true); return; }
+  if (!/^\d+$/.test(p.id) && !/^0x[0-9a-f]{40}$/i.test(p.id)) { regNota('No se pudo leer el ID de la posición.', true); return; }
+  const btn = $('btnRegSend'); btn.disabled = true;
+  regNota('Enviando la posición al registro…');
   try {
-    const raw = await (REG.loading = REG_FETCH(repo));
-    const lines = raw.csv.replace(/^\ufeff/, '').split(/\r?\n/).filter((l) => l.trim());
-    const head = regParseLine(lines.shift() || ''), idx = (n) => head.indexOf(n);
-    const rows = lines.map(regParseLine).map((c) => { const o = {}; REG_COLS.forEach((n) => { o[n] = idx(n) >= 0 ? c[idx(n)] : ''; }); return o; });
-    let info = {}; try { info = (JSON.parse(raw.estado || '{}')._info) || {}; } catch (e) { /* nada */ }
-    REG.data = { repo, rows, info, at: new Date() };
+    const r = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ clave: regClave(), accion: 'posicion', position: p })
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'el script respondió con un error');
+    await regLeer(true);
+    regNota('Posición registrada en la hoja «' + j.hoja + '». El primer registro diario será a las 12:00 GMT del día siguiente a la apertura.');
   } catch (e) {
-    REG.data = null;
-    const net = /failed to fetch|networkerror|load failed/i.test(String(e && e.message));
-    $('regNote').textContent = 'No se pudo leer el registro: ' + (net ? 'sin conexión con GitHub.' : e.message);
-    $('regBody').replaceChildren(); return;
-  }
-  regRender();
+    const red = /failed to fetch|networkerror|load failed/i.test(String(e && e.message));
+    regNota('No se pudo enviar. ' + (red
+      ? 'Revisa que el Web App esté publicado con acceso «Cualquier persona» y que la URL termine en /exec.'
+      : e.message), true);
+  } finally { btn.disabled = false; }
 }
-function regFor(red, pos) { REG.red = red; REG.pos = pos; regLoad(false); }
-function regEl(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
-function regRender() {
-  const body = $('regBody'), note = $('regNote'); body.replaceChildren();
-  if (!regRepo()) { note.textContent = 'Escribe el repositorio de GitHub donde se guarda el registro (por ejemplo usuario/registro-defi) para ver aquí los registros diarios de esta posición. Si el repositorio es privado, escribe también un token de GitHub de solo lectura.'; return; }
-  if (!REG.data) return;
-  if (!REG.pos) { note.textContent = 'Este tipo de posición no se registra (Uniswap v2 no separa las comisiones del capital).'; return; }
-  const key = (REG.red + '|' + REG.pos).toLowerCase();
-  const mine = REG.data.rows.filter((r) => (r['Red'] + '|' + r['Posición']).toLowerCase() === key);
-  const seen = new Set(), uniq = mine.filter((r) => { const k = r['Fecha (UTC)'] + '|' + r['Registro']; if (seen.has(k)) return false; seen.add(k); return true; });
-  const entry = uniq.find((r) => r['Registro'] === 'Entrada'), days = uniq.filter((r) => r['Registro'] !== 'Entrada').sort((a, b) => (a['Fecha (UTC)'] < b['Fecha (UTC)'] ? -1 : 1));
-  const upd = ' Leído de ' + REG.data.repo + ' (' + REG.data.at.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) + ').';
-  if (!uniq.length) {
-    const otras = [...new Set(REG.data.rows.map((r) => r['Red'] + ' ' + r['Posición'] + ' ' + r['Par']))];
-    note.textContent = 'Esta posición (' + REG.red + ' ' + REG.pos + ') no está en el registro. Para incluirla, agrégala en posiciones.json.' + (otras.length ? ' Posiciones en el registro: ' + otras.join(', ') + '.' : '') + upd;
+
+/** Copia la fila con el formato de la pestaña «Posiciones» (12 columnas, para pegar en A2). */
+async function regCopiar() {
+  const p = regEntrada();
+  if (!p) { regNota('Carga una posición antes de copiarla.', true); return; }
+  const fila = [p.red, p.tipo, p.par, p.id, p.nivel, p.apertura, p.montoUsd, p.t0, p.a0, p.t1, p.a1, p.wallet].join('\t');
+  try {
+    await navigator.clipboard.writeText(fila);
+    regNota('Fila copiada. Pégala en la pestaña «Posiciones» a partir de la celda A2 (una sola fila, 12 columnas).');
+  } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = fila; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    ta.remove();
+    regNota(ok ? 'Fila copiada al portapapeles.' : 'No se pudo copiar. Selecciona este texto y cópialo a mano:', !ok);
+    if (!ok) $('regNote').textContent += '\n' + fila;
+  }
+}
+
+function regAlvo() {
+  if (REG.alvo) return REG.alvo;
+  const p = regDatos();
+  return p ? { red: p.red, tipo: p.tipo, id: p.id } : null;
+}
+
+function regNota(t, err) { const n = $('regNote'); n.textContent = t; n.classList.toggle('err', !!err); }
+
+/** Lee el historial de la posición desde el Web App y pinta la tabla. */
+async function regLeer(force) {
+  const url = regWebAppUrl();
+  const p = regAlvo();
+  if (!url || !p) { REG.data = null; regPintar(); return; }
+  const clave = regKeyFor(String(p.red || '').toLowerCase(), p.tipo, p.id);
+  if (!force && REG.data && REG.clave === clave) { regPintar(); return; }
+  regNota('Leyendo los registros de la hoja…');
+  try {
+    const r = await fetch(url + '?accion=estado&pos=' + encodeURIComponent(clave), { cache: 'no-store' });
+    const j = await r.json();
+    if (!j.ok) { REG.data = null; REG.clave = clave; regPintar(j.error); return; }
+    REG.data = j; REG.clave = clave; REG.at = new Date();
+  } catch (e) {
+    REG.data = null; REG.clave = clave;
+    regPintar('No se pudo leer el historial (la hoja puede estar bien aunque el Web App no responda).');
     return;
   }
-  const base = entry || days[0], t0 = base['Token0'], t1 = base['Token1'];
-  const rwSym = ((days.map((r) => r['Recompensas']).find(Boolean) || '').split(' ')[1]) || '';
-  const ini = entry ? { usd: regNum(entry['Valor posición (USD)']), a0: regNum(entry['Cantidad token0']), a1: regNum(entry['Cantidad token1']) } : {};
-  const info = REG.data.info[key] || {};
-  let c0 = 0, c1 = 0, cr = 0, cu = 0;
-  const calc = days.map((r) => {
-    const f0 = regNum(r['Comisiones token0']) || 0, f1 = regNum(r['Comisiones token1']) || 0, usd = regNum(r['Comisiones del periodo (USD)']);
-    const rw = rwSym ? Number((r['Recompensas'] || '0').split(' ')[0]) || 0 : 0;
-    const pctOld = regNum(r['Rendimiento del periodo %']);
-    c0 += f0; c1 += f1; cr += rw; cu += usd || 0;
-    return { r, f0, f1, rw, usd, pct: ini.usd && usd != null ? usd / ini.usd : pctOld == null ? null : pctOld / 100, c0, c1, cr, cu, cpct: ini.usd ? cu / ini.usd : null };
-  });
-  note.textContent = (days.length ? days.length + (days.length === 1 ? ' registro diario.' : ' registros diarios.') : 'Todavía no hay registros diarios: el primero se agrega a las 12:00 UTC del día siguiente a la apertura.') + ' Los % se calculan sobre el monto inicial.' + upd;
+  regPintar();
+}
+
+function regPintar(aviso) {
+  const body = $('regBody'); body.replaceChildren();
+  const url = regWebAppUrl();
+  if (!url) {
+    regNota('Pega el enlace de la hoja y la URL del Web App para enviar posiciones y ver aquí el historial. Sin Web App, usa «Copiar fila» y pega en la pestaña «Posiciones».');
+    return;
+  }
+  if (aviso && !REG.data) { regNota(aviso, true); return; }
+  if (!REG.data) return;
+  const j = REG.data, pos = j.posicion;
+  if (!pos) {
+    regNota('Esta posición todavía no está en la hoja. Pulsa «Enviar esta posición al registro».' +
+      (j.posiciones && j.posiciones.length ? ' Posiciones registradas: ' + j.posiciones.map((x) => x.par + ' #' + x.id).join(', ') + '.' : ''));
+    return;
+  }
+  const filas = j.filas || [];
+  const t0 = pos.token0 || 'token 0', t1 = pos.token1 || 'token 1';
+  const ult = filas[0];
+  const registros = filas.length;
+  regNota((registros ? registros + (registros === 1 ? ' registro diario.' : ' registros diarios.') : 'Todavía no hay registros diarios: el primero se agrega a las 12:00 GMT del día siguiente a la apertura.') +
+    ' Leído a las ' + (REG.at ? REG.at.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) : '—') + '.');
+
   // datos de apertura y totales
-  const dl = regEl('dl', null, 'facts');
-  const fact = (k, v) => { const d = regEl('div'); d.append(regEl('dt', k), regEl('dd', v)); dl.appendChild(d); };
-  fact('Fecha de apertura (UTC)', entry ? regDate(entry['Fecha (UTC)']) : '—');
-  fact('Eficiencia de capital (vs v2)', info.eff != null ? '×' + info.eff.toLocaleString('es-VE', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) : info.pool ? 'precio fuera del rango al abrir' : '—');
-  fact('Monto inicial (USD)', regUsd(ini.usd, 2));
-  fact('Monto inicial en ' + t0, regAmt(ini.a0));
-  fact('Monto inicial en ' + t1, regAmt(ini.a1));
-  const last = calc[calc.length - 1];
-  fact('Recompensas totales (USD)', last ? regUsd(last.cu, 4) + ' · ' + regPct(last.cpct) : '—');
-  fact('Recompensas totales en ' + t0, last ? regAmt(last.c0) : '—');
-  fact('Recompensas totales en ' + t1, last ? regAmt(last.c1) : '—');
-  if (rwSym) fact('Recompensas totales en ' + rwSym, last ? regAmt(last.cr) : '—');
+  const dl = document.createElement('dl'); dl.className = 'facts';
+  const fact = (k, v) => { const d = document.createElement('div'); const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; d.append(dt, dd); dl.appendChild(d); };
+  fact('Fecha de apertura (GMT)', pos.apertura ? regFecha(pos.apertura) : '—');
+  fact('Monto inicial (USD)', regUsd(regNum(pos.montoUsd), 2));
+  fact('Monto inicial en ' + t0, regAmt(regNum(pos.a0)));
+  fact('Monto inicial en ' + t1, regAmt(regNum(pos.a1)));
+  fact('Comisiones acumuladas (USD)', ult ? regUsd(ult.acumUsd, 4) : '—');
+  fact('Acumuladas en ' + t0, ult ? regAmt(ult.acum0) : '—');
+  fact('Acumuladas en ' + t1, ult ? regAmt(ult.acum1) : '—');
+  fact('Último registro', ult ? regFecha(ult.fecha) : '—');
   body.appendChild(dl);
-  if (!calc.length) return;
+  if (!ult) return;
+
   // tabla diaria (lo más reciente arriba)
-  const toks = [t0, t1].concat(rwSym ? [rwSym] : []), n = toks.length + 2;
-  const wrap = regEl('div'); wrap.style.overflowX = 'auto'; wrap.style.marginTop = '6px';
-  const tb = regEl('table'), th = regEl('thead'), h1 = regEl('tr'), h2 = regEl('tr');
-  const cell = (tr, t, span, rows, left) => { const c = regEl('th', t); if (span) c.colSpan = span; if (rows) c.rowSpan = rows; c.style.textAlign = left ? 'left' : 'center'; tr.appendChild(c); };
-  cell(h1, 'Fecha (UTC)', 0, 2, true); cell(h1, 'Recompensas del día', n); cell(h1, 'Recompensas totales hasta la fecha', n); cell(h1, 'Valor (USD)', 0, 2); cell(h1, 'Nota', 0, 2, true);
-  [0, 1].forEach(() => toks.concat(['USD', '%']).forEach((t) => cell(h2, t)));
+  const wrap = document.createElement('div'); wrap.style.overflowX = 'auto'; wrap.style.marginTop = '6px';
+  const tb = document.createElement('table'), th = document.createElement('thead');
+  const h1 = document.createElement('tr'), h2 = document.createElement('tr');
+  const cel = (tr, t, span, rows, left) => { const c = document.createElement('th'); c.textContent = t; if (span) c.colSpan = span; if (rows) c.rowSpan = rows; c.style.textAlign = left ? 'left' : 'center'; tr.appendChild(c); };
+  cel(h1, 'Fecha (GMT)', 0, 2, true);
+  cel(h1, 'Comisiones del día', 3); cel(h1, 'Comisiones acumuladas', 3);
+  cel(h1, 'Valor (USD)', 0, 2); cel(h1, 'Nota', 0, 2, true);
+  [t0, t1, 'USD'].forEach((t) => cel(h2, t)); [t0, t1, 'USD'].forEach((t) => cel(h2, t));
   th.append(h1, h2); tb.appendChild(th);
-  const tbody = regEl('tbody');
-  calc.slice().reverse().forEach((d) => {
-    const tr = regEl('tr'), td = (t, left) => { const c = regEl('td', t); if (left) { c.style.textAlign = 'left'; } tr.appendChild(c); return c; };
-    td(regDate(d.r['Fecha (UTC)']), true);
-    td(regAmt(d.f0)); td(regAmt(d.f1)); if (rwSym) td(regAmt(d.rw)); td(regUsd(d.usd, 4)); td(regPct(d.pct));
-    td(regAmt(d.c0)); td(regAmt(d.c1)); if (rwSym) td(regAmt(d.cr)); td(regUsd(d.cu, 4), false).classList.add('ok'); td(regPct(d.cpct)).classList.add('ok');
-    td(regUsd(regNum(d.r['Valor posición (USD)']), 2));
-    const nt = td(d.r['Nota'] || '', true); nt.style.whiteSpace = 'normal'; nt.style.minWidth = '12rem'; nt.className = 'note';
+  const tbody = document.createElement('tbody');
+  const total0 = filas.reduce((s, f) => s + (f.com0 || 0), 0), total1 = filas.reduce((s, f) => s + (f.com1 || 0), 0);
+  filas.forEach((f) => {
+    const tr = document.createElement('tr');
+    const td = (t, left, cls) => { const c = document.createElement('td'); c.textContent = t; if (left) c.style.textAlign = 'left'; if (cls) c.className = cls; tr.appendChild(c); return c; };
+    td(regFecha(f.fecha), true);
+    td(regAmt(f.com0)); td(regAmt(f.com1)); td(regUsd(f.comUsd, 4));
+    td(regAmt(f.acum0)); td(regAmt(f.acum1)); td(regUsd(f.acumUsd, 4), false, 'ok');
+    td(regUsd(f.valor, 2));
+    const nt = td(f.nota || '', true, 'note'); nt.style.whiteSpace = 'normal'; nt.style.minWidth = '12rem';
     tbody.appendChild(tr);
   });
   tb.appendChild(tbody); wrap.appendChild(tb); body.appendChild(wrap);
+  if (total0 > 0 || total1 > 0) {
+    const p = document.createElement('p'); p.className = 'note'; p.style.margin = '6px 0 0';
+    p.textContent = 'Suma de los registros: ' + regAmt(total0) + ' ' + t0 + ' + ' + regAmt(total1) + ' ' + t1 + '.';
+    body.appendChild(p);
+  }
 }
-$('regRepo').value = store.get('regRepo', '');
-$('regRepo').addEventListener('change', () => { store.set('regRepo', regRepo() || $('regRepo').value.trim()); regLoad(true); });
-$('btnReg').addEventListener('click', () => { store.set('regRepo', regRepo() || $('regRepo').value.trim()); regLoad(true); });
-$('regToken').value = store.get('regToken', '');
-$('regToken').addEventListener('change', () => { store.set('regToken', $('regToken').value.trim()); regLoad(true); });
 
-const REG_FETCH = regFetch;
+$('regSheet').value = store.get('regSheet', '');
+$('regWebApp').value = store.get('regWebApp', '');
+$('regKey').value = store.get('regKey', '');
+['regSheet', 'regWebApp', 'regKey'].forEach((id) => $(id).addEventListener('change', () => {
+  store.set(id, String($(id).value || '').trim());
+  if (id === 'regSheet') { const u = regSheetUrl(); if (u) $('regSheet').value = u; }
+  REG.data = null;
+  regLeer(true);
+}));
+$('btnRegSend').addEventListener('click', regEnviar);
+$('btnRegSync').addEventListener('click', () => { REG.data = null; regLeer(true); });
+$('btnRegCopy').addEventListener('click', regCopiar);
+$('btnRegOpen').addEventListener('click', () => {
+  const u = regSheetUrl();
+  if (u) window.open(u, '_blank', 'noopener');
+  else regNota('Escribe primero el enlace de la hoja de cálculo.', true);
+});
+
+/** Se llama al cargar cada posición: prepara el panel del registro. */
+function regFor(net, tipo, id) {
+  REG.data = null;
+  REG.alvo = { red: NET_NAMES[net] || net, tipo: tipo || 'v3', id: String(id || '') };
+  if (regWebAppUrl()) regLeer(true);
+  else regPintar();
+}
 
 $('chkFees').addEventListener('change', () => { if (current) render(); });
 
