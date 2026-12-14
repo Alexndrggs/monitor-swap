@@ -23,6 +23,7 @@ h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:1.7rem;
 h2{font-size:1rem;font-weight:600;margin:0}
 .note{color:var(--muted);font-size:.8rem;margin:0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card details > * + *{margin-top:10px}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .bar label{min-width:150px;flex:1}
 label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}
@@ -144,27 +145,8 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
       <p class="note" id="donutNote">Valores con precios de Chainlink.</p>
     </section>
 
-    <section class="card">
-      <h2 id="cmpTitle">Comparación: v3 vs v2 vs HODL</h2>
-      <p class="note">Valores en USD al precio actual. v2 es una posición hipotética con el mismo capital en rango completo, el mismo volumen y la misma tarifa.</p>
-      <div class="tbl"><table>
-        <thead><tr><th>Estrategia</th><th>Tokens hoy</th><th>Comisiones</th><th>Total</th><th>Resultado</th><th>vs HODL</th><th>APR comisiones</th></tr></thead>
-        <tbody id="cmp"></tbody>
-      </table></div>
-      <p class="note" id="eff"></p>
-    </section>
-
-    <div class="grid2">
-      <section class="card full">
-        <h2>Datos on-chain de la posición</h2>
-        <dl class="facts" id="facts"></dl>
-        <p class="note" id="readAt"></p>
-      </section>
-    </div>
-
-
     <section class="card" id="regCard">
-      <h2>Registro diario en Google Drive (12:00 GMT)</h2>
+      <h2>Registro Diario</h2>
       <p class="note">El script de Google escribe cada día, a las 12:00 GMT, una fila con las comisiones del día en USD y en cada token, y el acumulado hasta la fecha. Una pestaña por posición.</p>
       <div class="bar">
         <label>Enlace de la hoja de cálculo<input id="regSheet" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false"></label>
@@ -188,6 +170,26 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
           <li>Opcional: <b>Implementar → Nueva implementación → Aplicación web</b> («Ejecutar como: yo», «Cualquier persona») y copia la URL <code>/exec</code>.</li>
           <li>Pega arriba el enlace de la hoja. Al abrir cada posición pulsa <b>Enviar esta posición al registro</b>; sin Web App puedes usar <b>Copiar fila</b> y pegarla en la pestaña «Posiciones».</li>
         </ol>
+      </details>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary style="cursor:pointer"><h2 style="display:inline" id="cmpTitle">Comparación: v3 vs v2 vs HODL</h2></summary>
+        <p class="note">Valores en USD al precio actual. v2 es una posición hipotética con el mismo capital en rango completo, el mismo volumen y la misma tarifa.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Estrategia</th><th>Tokens hoy</th><th>Comisiones</th><th>Total</th><th>Resultado</th><th>vs HODL</th><th>APR comisiones</th></tr></thead>
+          <tbody id="cmp"></tbody>
+        </table></div>
+        <p class="note" id="eff"></p>
+      </details>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary style="cursor:pointer"><h2 style="display:inline">Datos on-chain de la posición</h2></summary>
+        <dl class="facts" id="facts"></dl>
+        <p class="note" id="readAt"></p>
       </details>
     </section>
 
