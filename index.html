@@ -118,6 +118,14 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
     </section>
 
     <section class="card">
+      <h2>Curvas de valor y rango</h2>
+      <p class="note">Valor de los tokens (sin comisiones) en USD según el precio, con el activo de cotización a su precio actual. Franja sombreada: tu rango.</p>
+      <div class="bar" style="align-items:center"><label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg);font-size:.85rem"><input type="checkbox" id="chkFees" style="width:auto"> Incluir comisiones en la curva</label></div>
+      <div class="legend" id="legend"></div>
+      <div class="chart" id="chart"></div>
+    </section>
+
+    <section class="card">
       <h2>Distribución de activos</h2>
       <div class="donut-pair">
         <div class="donut-block">
@@ -147,13 +155,6 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
     </section>
 
     <div class="grid2">
-      <section class="card full">
-        <h2>Curvas de valor y rango</h2>
-        <p class="note">Valor de los tokens (sin comisiones) en USD según el precio, con el activo de cotización a su precio actual. Franja sombreada: tu rango.</p>
-        <div class="bar" style="align-items:center"><label style="flex-direction:row;align-items:center;gap:6px;color:var(--fg);font-size:.85rem"><input type="checkbox" id="chkFees" style="width:auto"> Incluir comisiones en la curva</label></div>
-        <div class="legend" id="legend"></div>
-        <div class="chart" id="chart"></div>
-      </section>
       <section class="card full">
         <h2>Datos on-chain de la posición</h2>
         <dl class="facts" id="facts"></dl>
@@ -191,8 +192,10 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
     </section>
 
     <section class="card">
-      <h2>Cómo se calcula</h2>
-      <p class="note" id="howNote">Las cantidades actuales y las comisiones sin reclamar se leen del contrato de Uniswap v3 (positions y una simulación de collect). Los precios USD de WETH y WBTC vienen de Chainlink (ETH/USD y BTC/USD); USDC, USDT y DAI se toman a $1. Las cantidades iniciales se calculan con la liquidez actual al precio de entrada (exacto si no añadiste ni retiraste liquidez después). HODL guarda esas cantidades iniciales. v2 reparte el capital 50/50 en rango completo; sus comisiones = comisiones de tu posición ÷ eficiencia de capital, suponiendo que el precio estuvo siempre en rango. APR = comisiones / capital × 365 / días.</p>
+      <details>
+        <summary style="cursor:pointer"><h2 style="display:inline">Cómo se calcula</h2></summary>
+        <p class="note" id="howNote" style="margin-top:10px">Las cantidades actuales y las comisiones sin reclamar se leen del contrato de Uniswap v3 (positions y una simulación de collect). Los precios USD de WETH y WBTC vienen de Chainlink (ETH/USD y BTC/USD); USDC, USDT y DAI se toman a $1. Las cantidades iniciales se calculan con la liquidez actual al precio de entrada (exacto si no añadiste ni retiraste liquidez después). HODL guarda esas cantidades iniciales. v2 reparte el capital 50/50 en rango completo; sus comisiones = comisiones de tu posición ÷ eficiencia de capital, suponiendo que el precio estuvo siempre en rango. APR = comisiones / capital × 365 / días.</p>
+      </details>
     </section>
   </div>
 </div>
