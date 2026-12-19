@@ -66,7 +66,7 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 <div class="wrap">
   <header>
     <h1 style="text-align:center;width:100%">Monitor de posiciones Uniswap (v2, v3 y v4)</h1>
-    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon o BNB Chain; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). Tus valores se guardan en este navegador (no se envían a ningún servidor).</p>
+    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon o BNB Chain; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). La configuración y los datos editables se guardan en este navegador. Las consultas on-chain se envían a proveedores públicos (RPC y Blockscout); si activas el Registro Diario, los datos de la posición y la clave se envían por HTTPS a tu propio Google Apps Script.</p>
   </header>
 
   <section class="card">
@@ -147,11 +147,11 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 
     <section class="card" id="regCard">
       <h2>Registro Diario</h2>
-      <p class="note">El script de Google escribe cada día, a las 12:00 GMT, una fila con las comisiones del día en USD y en cada token, y el acumulado hasta la fecha. Una pestaña por posición.</p>
+      <p class="note">El script de Google escribe cada día, a las 12:00 GMT, una fila con las comisiones del día en USD y en cada token, y el acumulado hasta la fecha. Una pestaña por posición. La clave es obligatoria: sin ella el Web App no permite leer ni escribir la hoja.</p>
       <div class="bar">
         <label>Enlace de la hoja de cálculo<input id="regSheet" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" spellcheck="false"></label>
         <label>URL del Web App (Apps Script)<input id="regWebApp" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
-        <label>Clave (si la pusiste en Config)<input id="regKey" type="password" placeholder="opcional" autocomplete="off"></label>
+        <label>Clave del registro (obligatoria, 32–256 caracteres)<input id="regKey" type="password" placeholder="mínimo 32 caracteres" minlength="32" maxlength="256" required autocomplete="off"></label>
       </div>
       <div class="bar">
         <button class="primary" id="btnRegSend">Enviar esta posición al registro</button>
@@ -166,9 +166,9 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
           <li>Crea una hoja de cálculo en Drive: <b>Extensiones → Apps Script</b>.</li>
           <li>Pega el archivo <b>RegistroUniswap.gs</b> y el <b>appsscript.json</b> (Configuración del proyecto → «Mostrar archivo de manifiesto»).</li>
           <li>Ejecuta la función <b>instalar</b> y autoriza los permisos.</li>
-          <li>En la pestaña <b>Config</b> escribe tu wallet y, si quieres, una clave.</li>
-          <li>Opcional: <b>Implementar → Nueva implementación → Aplicación web</b> («Ejecutar como: yo», «Cualquier persona») y copia la URL <code>/exec</code>.</li>
-          <li>Pega arriba el enlace de la hoja. Al abrir cada posición pulsa <b>Enviar esta posición al registro</b>; sin Web App puedes usar <b>Copiar fila</b> y pegarla en la pestaña «Posiciones».</li>
+          <li>En la pestaña <b>Config</b> escribe tu wallet y una <b>clave aleatoria de al menos 32 caracteres</b>. La clave es obligatoria.</li>
+          <li><b>Implementar → Nueva implementación → Aplicación web</b> («Ejecutar como: yo», «Cualquier persona»). Aunque el acceso sea «Cualquier persona», el script rechaza toda operación sin la clave. Copia la URL HTTPS terminada en <code>/exec</code>.</li>
+          <li>Pega arriba el enlace de la hoja, la URL del Web App y la misma clave. Al abrir cada posición pulsa <b>Enviar esta posición al registro</b>; sin Web App puedes usar <b>Copiar fila</b> y pegarla en la pestaña «Posiciones».</li>
         </ol>
       </details>
     </section>
@@ -1055,6 +1055,7 @@ let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTime
 function persistEntry() {} // el cuadro "Registro de entrada" se eliminó
 
 const REG = { data: null, at: null, cargando: null };
+const REG_KEY_MIN = 32, REG_KEY_MAX = 256;
 const regNum = (v) => (v == null || v === '' || !isFinite(Number(v)) ? null : Number(v));
 const regFecha = (v) => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d:\d\d)/.exec(String(v || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] : String(v || '—'); };
 const regUsd = (v, d) => (v == null || !isFinite(v) ? '—' : '$' + v.toLocaleString('es-VE', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -1067,16 +1068,47 @@ const regGmt = (d) => (!(d instanceof Date) || isNaN(d.getTime()) ? ''
 function regSheetUrl() {
   const v = String($('regSheet').value || '').trim();
   if (!v) return '';
-  if (/^https?:\/\//i.test(v)) return v;
-  if (/^[-\w]{20,}$/.test(v)) return 'https://docs.google.com/spreadsheets/d/' + v + '/edit';
-  return '';
+  const candidate = /^[-\w]{20,}$/.test(v) ? 'https://docs.google.com/spreadsheets/d/' + v + '/edit' : v;
+  try {
+    const u = new URL(candidate);
+    const m = /^\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})(?:\/|$)/.exec(u.pathname);
+    if (u.protocol !== 'https:' || u.hostname !== 'docs.google.com' || !m) return '';
+    return 'https://docs.google.com/spreadsheets/d/' + m[1] + '/edit';
+  } catch (e) { return ''; }
 }
 function regWebAppUrl() {
-  const v = String($('regWebApp').value || '').trim();
-  return /^https?:\/\//i.test(v) ? v.replace(/\/+$/, '') : '';
+  const v = String($('regWebApp').value || '').trim().replace(/\/+$/, '');
+  try {
+    const u = new URL(v);
+    if (u.protocol !== 'https:' || u.hostname !== 'script.google.com' || u.search || u.hash) return '';
+    if (!/^\/(?:macros\/s\/[A-Za-z0-9_-]+|a\/macros\/[A-Za-z0-9.-]+\/s\/[A-Za-z0-9_-]+)\/exec$/.test(u.pathname)) return '';
+    return u.href;
+  } catch (e) { return ''; }
 }
 function regClave() { return String($('regKey').value || '').trim(); }
+function regClaveValida() { const k = regClave(); return k.length >= REG_KEY_MIN && k.length <= REG_KEY_MAX; }
 function regKeyFor(net, tipo, id) { return String(net || 'eth').toLowerCase() + ':' + String(tipo || 'v3').toLowerCase() + ':' + String(id || '').toLowerCase(); }
+
+/** Todas las operaciones del Web App viajan por POST; la clave nunca se pone en la URL. */
+async function regSolicitar_(payload) {
+  const url = regWebAppUrl(), clave = regClave();
+  if (!url) throw new Error('La URL del Web App no es válida: debe ser HTTPS de script.google.com y terminar en /exec.');
+  if (clave.length < REG_KEY_MIN || clave.length > REG_KEY_MAX) throw new Error('La clave del registro debe tener entre ' + REG_KEY_MIN + ' y ' + REG_KEY_MAX + ' caracteres.');
+  let r;
+  try {
+    r = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ clave }, payload)),
+      cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer'
+    });
+  } catch (e) {
+    throw new Error('No se pudo conectar con el Web App. Revisa que esté publicado como «Cualquier persona» con la URL HTTPS terminada en /exec.');
+  }
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error('El Web App no devolvió JSON válido (HTTP ' + r.status + ').'); }
+  if (!j || typeof j !== 'object') throw new Error('Respuesta no válida del Web App.');
+  return j;
+}
 
 /** Posición que se está viendo, en la forma que espera la hoja. */
 function regDatos() {
@@ -1103,33 +1135,37 @@ function regEntrada() { return regDatos() ? regDatos() : null; }
 async function regEnviar() {
   const p = regEntrada();
   if (!p) { regNota('Carga una posición antes de enviarla al registro.', true); return; }
+  const rawUrl = String($('regWebApp').value || '').trim();
   const url = regWebAppUrl();
-  if (!url) { regNota('Falta la URL del Web App. Puedes usar «Copiar fila» y pegarla en la pestaña «Posiciones».', true); return; }
+  if (!rawUrl) { regNota('Falta la URL del Web App. Puedes usar «Copiar fila» y pegarla en la pestaña «Posiciones».', true); return; }
+  if (!url) { regNota('La URL del Web App no es válida: debe ser HTTPS de script.google.com y terminar en /exec.', true); return; }
+  if (!regClaveValida()) { regNota('Escribe la clave del registro (obligatoria, entre 32 y 256 caracteres). Debe coincidir con la de la pestaña Config.', true); return; }
   if (!/^\d+$/.test(p.id) && !/^0x[0-9a-f]{40}$/i.test(p.id)) { regNota('No se pudo leer el ID de la posición.', true); return; }
   const btn = $('btnRegSend'); btn.disabled = true;
   regNota('Enviando la posición al registro…');
   try {
-    const r = await fetch(url, {
-      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ clave: regClave(), accion: 'posicion', position: p })
-    });
-    const j = await r.json();
+    const j = await regSolicitar_({ accion: 'posicion', position: p });
     if (!j.ok) throw new Error(j.error || 'el script respondió con un error');
     await regLeer(true);
     regNota('Posición registrada en la hoja «' + j.hoja + '». El primer registro diario será a las 12:00 GMT del día siguiente a la apertura.');
   } catch (e) {
-    const red = /failed to fetch|networkerror|load failed/i.test(String(e && e.message));
+    const red = /no se pudo conectar|failed to fetch|networkerror|load failed/i.test(String(e && e.message));
     regNota('No se pudo enviar. ' + (red
-      ? 'Revisa que el Web App esté publicado con acceso «Cualquier persona» y que la URL termine en /exec.'
+      ? 'Revisa que el Web App esté publicado con acceso «Cualquier persona» y que la URL HTTPS termine en /exec.'
       : e.message), true);
   } finally { btn.disabled = false; }
 }
 
 /** Copia la fila con el formato de la pestaña «Posiciones» (12 columnas, para pegar en A2). */
+function regCeldaTsv(v) {
+  const s = String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim();
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
 async function regCopiar() {
   const p = regEntrada();
   if (!p) { regNota('Carga una posición antes de copiarla.', true); return; }
-  const fila = [p.red, p.tipo, p.par, p.id, p.nivel, p.apertura, p.montoUsd, p.t0, p.a0, p.t1, p.a1, p.wallet].join('\t');
+  const fila = [p.red, p.tipo, p.par, p.id, p.nivel, p.apertura, p.montoUsd, p.t0, p.a0, p.t1, p.a1, p.wallet].map(regCeldaTsv).join('\t');
   try {
     await navigator.clipboard.writeText(fila);
     regNota('Fila copiada. Pégala en la pestaña «Posiciones» a partir de la celda A2 (una sola fila, 12 columnas).');
@@ -1152,20 +1188,20 @@ function regNota(t, err) { const n = $('regNote'); n.textContent = t; n.classLis
 
 /** Lee el historial de la posición desde el Web App y pinta la tabla. */
 async function regLeer(force) {
+  const rawUrl = String($('regWebApp').value || '').trim();
   const url = regWebAppUrl();
   const p = regAlvo();
-  if (!url || !p) { REG.data = null; regPintar(); return; }
+  if (!rawUrl || !url || !regClaveValida() || !p) { REG.data = null; regPintar(); return; }
   const clave = regKeyFor(String(p.red || '').toLowerCase(), p.tipo, p.id);
   if (!force && REG.data && REG.clave === clave) { regPintar(); return; }
   regNota('Leyendo los registros de la hoja…');
   try {
-    const r = await fetch(url + '?accion=estado&pos=' + encodeURIComponent(clave), { cache: 'no-store' });
-    const j = await r.json();
+    const j = await regSolicitar_({ accion: 'estado', pos: clave });
     if (!j.ok) { REG.data = null; REG.clave = clave; regPintar(j.error); return; }
     REG.data = j; REG.clave = clave; REG.at = new Date();
   } catch (e) {
     REG.data = null; REG.clave = clave;
-    regPintar('No se pudo leer el historial (la hoja puede estar bien aunque el Web App no responda).');
+    regPintar('No se pudo leer el historial: ' + (e && e.message ? e.message : 'error de red') + '.');
     return;
   }
   regPintar();
@@ -1173,11 +1209,14 @@ async function regLeer(force) {
 
 function regPintar(aviso) {
   const body = $('regBody'); body.replaceChildren();
+  const rawUrl = String($('regWebApp').value || '').trim();
   const url = regWebAppUrl();
-  if (!url) {
+  if (!rawUrl) {
     regNota('Pega el enlace de la hoja y la URL del Web App para enviar posiciones y ver aquí el historial. Sin Web App, usa «Copiar fila» y pega en la pestaña «Posiciones».');
     return;
   }
+  if (!url) { regNota('La URL del Web App no es válida: debe ser HTTPS de script.google.com y terminar en /exec.', true); return; }
+  if (!regClaveValida()) { regNota('Escribe la clave del registro (obligatoria, entre 32 y 256 caracteres). Debe coincidir con la de la pestaña Config.', true); return; }
   if (aviso && !REG.data) { regNota(aviso, true); return; }
   if (!REG.data) return;
   const j = REG.data, pos = j.posicion;
@@ -1243,6 +1282,7 @@ $('regKey').value = store.get('regKey', '');
 ['regSheet', 'regWebApp', 'regKey'].forEach((id) => $(id).addEventListener('change', () => {
   store.set(id, String($(id).value || '').trim());
   if (id === 'regSheet') { const u = regSheetUrl(); if (u) $('regSheet').value = u; }
+  if (id === 'regWebApp') { const u = regWebAppUrl(); if (u) $('regWebApp').value = u; }
   REG.data = null;
   regLeer(true);
 }));
@@ -1252,14 +1292,14 @@ $('btnRegCopy').addEventListener('click', regCopiar);
 $('btnRegOpen').addEventListener('click', () => {
   const u = regSheetUrl();
   if (u) window.open(u, '_blank', 'noopener');
-  else regNota('Escribe primero el enlace de la hoja de cálculo.', true);
+  else regNota('Escribe un enlace HTTPS válido de docs.google.com/spreadsheets/d/…', true);
 });
 
 /** Se llama al cargar cada posición: prepara el panel del registro. */
 function regFor(net, tipo, id) {
   REG.data = null;
   REG.alvo = { red: NET_NAMES[net] || net, tipo: tipo || 'v3', id: String(id || '') };
-  if (regWebAppUrl()) regLeer(true);
+  if (regWebAppUrl() && regClaveValida()) regLeer(true);
   else regPintar();
 }
 
