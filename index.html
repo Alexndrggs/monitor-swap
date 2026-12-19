@@ -19,7 +19,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;line-height:1.4}
 .wrap{max-width:1200px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:16px}
-h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:1.7rem;margin:0;text-align:center}
+h1{font-family:"Inter","Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;font-weight:700;font-size:1.85rem;line-height:1.2;letter-spacing:-.025em;margin:0;text-align:center}
 h2{font-size:1rem;font-weight:600;margin:0}
 .note{color:var(--muted);font-size:.8rem;margin:0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -55,6 +55,15 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.78rem;color:var(--muted)}
 .status{font-size:.82rem;color:var(--muted)}
 .status.err{color:var(--bad)}
+.toast{position:fixed;z-index:1000;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(92vw,560px);display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid var(--line);border-left-width:5px;border-radius:12px;background:var(--panel);color:var(--fg);box-shadow:0 12px 34px rgba(0,0,0,.24)}
+.toast.out{border-color:var(--bad);border-left-color:var(--bad)}
+.toast.in{border-color:var(--ok);border-left-color:var(--ok)}
+.toast .toast-body{flex:1;min-width:0}
+.toast strong{display:block;margin-bottom:2px;font-size:.95rem}
+.toast span{display:block;font-size:.84rem;color:var(--muted)}
+.toast button{flex:0 0 auto;padding:3px 9px;line-height:1.2;font-size:1rem;border-radius:999px}
+.alerts-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.alerts-bar button[aria-pressed="true"]{border-color:var(--c1);color:var(--c1)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:.82rem;cursor:pointer;background:var(--panel)}
 .chip.on{border-color:var(--c1);color:var(--c1)}
@@ -66,13 +75,18 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 <div class="wrap">
   <header>
     <h1 style="text-align:center;width:100%">Monitor de posiciones Uniswap (v2, v3 y v4)</h1>
-    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon o BNB Chain; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). La configuración y los datos editables se guardan en este navegador. Las consultas on-chain se envían a proveedores públicos (RPC y Blockscout); si activas el Registro Diario, los datos de la posición y la clave se envían por HTTPS a tu propio Google Apps Script.</p>
+    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain, Robinhood Chain o X Layer; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). La configuración y los datos editables se guardan en este navegador. Las consultas on-chain se envían a proveedores públicos (RPC y, si está disponible, Blockscout); si activas el Registro Diario, los datos de la posición y la clave se envían por HTTPS a tu propio Google Apps Script.</p>
   </header>
+
+  <div id="rangeAlert" class="toast hidden" role="alert" aria-live="assertive">
+    <div class="toast-body"><strong id="rangeAlertTitle"></strong><span id="rangeAlertText"></span></div>
+    <button type="button" id="rangeAlertClose" aria-label="Cerrar aviso">×</button>
+  </div>
 
   <section class="card">
     <h2>Posición</h2>
     <div class="bar">
-      <label>Red<select id="pnet"><option value="eth">Ethereum</option><option value="base">Base</option><option value="arb">Arbitrum</option><option value="op">Optimism</option><option value="pol">Polygon</option><option value="bnb">BNB Chain</option></select></label>
+      <label>Red<select id="pnet"><option value="eth">Ethereum</option><option value="base">Base</option><option value="arb">Arbitrum</option><option value="op">Optimism</option><option value="pol">Polygon</option><option value="bnb">BNB Chain</option><option value="rh">Robinhood Chain</option><option value="xl">X Layer</option></select></label>
       <label>Tipo de pool<select id="ptype"><option value="v3">Uniswap v3 · NFT</option><option value="v4">Uniswap v4 · NFT</option><option value="v2">Uniswap v2 · par</option></select></label>
       <label id="lblId">ID del NFT de la posición<input id="tokenId" inputmode="numeric" placeholder="ej. 1234567"></label>
       <button class="primary" id="btnLoad">Cargar / actualizar</button>
@@ -86,22 +100,31 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 
   <div id="main" class="hidden" style="display:flex;flex-direction:column;gap:16px">
     <section class="card">
-      <h2>Datos de entrada (editables, se guardan para esta posición)</h2>
-      <div class="inputs">
-        <label>Fecha y hora de apertura (hora local)<input id="in_open" type="datetime-local"></label>
-        <label><span id="lb_entry">Precio de entrada</span><input id="in_entry" type="number" step="any" min="0"></label>
-        <label><span id="lb_entryusd">Precio USD del activo base en la entrada</span><input id="in_entryusd" type="number" step="any" min="0"></label>
-        <label>Capital depositado (USD) — vacío = calculado<input id="in_capital" type="number" step="any" min="0"></label>
-        <label>Comisiones ya cobradas (USD)<input id="in_collected" type="number" step="any" min="0"></label>
-        <label id="wrap_usd0" class="hidden"><span id="lb_usd0">Precio USD token0</span><input id="in_usd0" type="number" step="any" min="0"></label>
-      </div>
-      <div class="bar">
-        <button id="btnInvert">Invertir precio</button>
-        <span class="note" id="capNote"></span>
-      </div>
+      <details id="inputsDetails">
+        <summary style="cursor:pointer"><h2 style="display:inline">Datos de entrada (editables, se guardan para esta posición)</h2></summary>
+        <div class="inputs">
+          <label>Fecha y hora de apertura (hora local)<input id="in_open" type="datetime-local"></label>
+          <label><span id="lb_entry">Precio de entrada</span><input id="in_entry" type="number" step="any" min="0"></label>
+          <label><span id="lb_entryusd">Precio USD del activo base en la entrada</span><input id="in_entryusd" type="number" step="any" min="0"></label>
+          <label>Capital depositado (USD) — vacío = calculado<input id="in_capital" type="number" step="any" min="0"></label>
+          <label>Comisiones ya cobradas (USD)<input id="in_collected" type="number" step="any" min="0"></label>
+          <label id="wrap_usd0" class="hidden"><span id="lb_usd0">Precio USD token0</span><input id="in_usd0" type="number" step="any" min="0"></label>
+        </div>
+        <div class="bar">
+          <button id="btnInvert">Invertir precio</button>
+          <span class="note" id="capNote"></span>
+        </div>
+      </details>
     </section>
 
     <p id="take" style="margin:0;font-size:1rem"></p>
+
+    <section class="card">
+      <div class="alerts-bar">
+        <button type="button" id="btnAlerts" aria-pressed="false">Activar alertas de rango</button>
+        <span class="note" id="alertState">Las alertas están desactivadas. Al activarlas se revisa la posición cargada cada 60 s mientras la app siga abierta.</span>
+      </div>
+    </section>
 
     <section class="tiles">
       <div class="card tile"><span class="l">APR por comisiones</span><span class="v" id="t_apr">—</span><span class="note" id="t_apr_n"></span></div>
@@ -256,7 +279,23 @@ var NETS = {
     feeds: { ETH: '0x9ef1b8c0e4f7dc8bf5719ea496883dc6401d5b2e', BTC: '0x264990fbd0a4796a3e3d8e37c4d5f87a3aca5ebf', BNB: '0x0567f2323251f0aab15c8dfb1967e4e8a7d42aee' },
     blockscout: null,
     tokens: Object.assign({ '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': { feed: 'BNB' }, '0x2170ed0880ac9a755fd29b2688956bd959f933f8': { feed: 'ETH' }, '0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c': { feed: 'BTC' } },
-      stables_(['0x55d398326f99059ff775485246999027b3197955', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d'])) }
+      stables_(['0x55d398326f99059ff775485246999027b3197955', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d'])) },
+  rh: { name: 'Robinhood Chain', native: 'ETH',
+    rpcs: ['https://rpc.mainnet.chain.robinhood.com', 'https://robinhood-rpc.publicnode.com', 'https://robinhood.drpc.org'],
+    npm3: '0x73991a25c818bf1f1128deaab1492d45638de0d3', f3: '0x1f7d7550b1b028f7571e69a784071f0205fd2efa',
+    pm4: '0x58daec3116aae6d93017baaea7749052e8a04fa7', sv4: '0xf3334192d15450cdd385c8b70e03f9a6bd9e673b',
+    feeds: { ETH: '0x78f3556b67e17df817d51ef5a990cdaf09e8d3a9' },
+    blockscout: null,
+    tokens: Object.assign({ '0x0bd7d308f8e1639fab988df18a8011f41eacad73': { feed: 'ETH' } },
+      stables_(['0x5fc5360d0400a0fd4f2af552add042d716f1d168'])) },
+  xl: { name: 'X Layer', native: 'OKB',
+    rpcs: ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com', 'https://api.blockvectra.com/v1/xlayer_mainnet/public'],
+    npm3: '0x315e413a11ab0df498ef83873012430ca36638ae', f3: '0x4b2ab38dbf28d31d467aa8993f6c2585981d6804',
+    pm4: '0xcf1eafc6928dc385a342e7c6491d371d2871458b', sv4: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
+    feeds: { ETH: '0x8b85b50535551f8e8cdaf78da235b5cf1005907b', BTC: '0x4d6f6488a2b3a5f7b088f276887f608a1e9805c4', OKB: '0x4ff345b18a2bf894f8627f41501fbf30d5c5e7be' },
+    blockscout: null,
+    tokens: Object.assign({ '0xe538905cf8410324e03a5a23c1c177a474d59b2b': { feed: 'OKB' }, '0x5a77f1443d16ee5761d310e38b62f77f726bc71c': { feed: 'ETH' }, '0xea034fb02eb1808c2cc3adbc15f447b93cbe08e1': { feed: 'BTC' } },
+      stables_(['0x1e4a5963abfd975d8c9021ce480b42188849d41d', '0x779ded0c9e1022225f8e0630b35a9b54be713736', '0x74b7f16337b8972027f6196a17a631ac6de26d22', '0xa8ce8aee21bc2a48a5ef670afcc9274c7bbbc035', '0xc5015b9d9161dca7e18e32f6f25c4ad850731fd4', '0x4ae46a509f6b1d9056937ba4500cb143933d2dc8'])) }
 };
 Object.keys(NETS).forEach(function (k) { var n = NETS[k]; n.key = k; n.tokens['0x0000000000000000000000000000000000000000'] = { feed: n.native === 'ETH' ? 'ETH' : n.native, native: true }; });
 var N = NETS.eth; // red activa (se fija en cada lectura)
@@ -264,22 +303,28 @@ var ZERO = '0x0000000000000000000000000000000000000000';
 var FULL_TICK = 887220;
 
 // ---------- RPC ----------
+var RPC_BATCH_MAX = 10; // los RPC de X Layer rechazan lotes de 20 o más llamadas
 async function rpcBatch_(calls) {
   var last, RPCS = N.rpcs;
   for (var u = 0; u < RPCS.length; u++) {
     try {
-      var body = calls.map(function (c, i) { return { jsonrpc: '2.0', id: i, method: c.method, params: c.params }; });
-      var resp = await fetch(RPCS[u], { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      if (!resp.ok) throw new Error('RPC HTTP ' + resp.status);
-      var j = await resp.json();
-      if (!Array.isArray(j)) throw new Error((j && j.error && j.error.message) || 'respuesta RPC no válida');
-      var byId = {}; j.forEach(function (x) { byId[x.id] = x; });
-      return calls.map(function (c, i) {
-        var x = byId[i];
-        if (!x) throw new Error('falta respuesta RPC');
-        if (x.error) throw new Error(x.error.message || 'error RPC');
-        return x.result;
-      });
+      var results = [];
+      for (var off = 0; off < calls.length; off += RPC_BATCH_MAX) {
+        var chunk = calls.slice(off, off + RPC_BATCH_MAX);
+        var body = chunk.map(function (c, i) { return { jsonrpc: '2.0', id: i, method: c.method, params: c.params }; });
+        var resp = await fetch(RPCS[u], { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        if (!resp.ok) throw new Error('RPC HTTP ' + resp.status);
+        var j = await resp.json();
+        if (!Array.isArray(j)) throw new Error((j && j.error && j.error.message) || 'respuesta RPC no válida');
+        var byId = {}; j.forEach(function (x) { byId[x.id] = x; });
+        chunk.forEach(function (c, i) {
+          var x = byId[i];
+          if (!x) throw new Error('falta respuesta RPC');
+          if (x.error) throw new Error(x.error.message || 'error RPC');
+          results.push(x.result);
+        });
+      }
+      return results;
     } catch (e) { last = e; }
   }
   throw last;
@@ -619,7 +664,7 @@ const server = (fn, ...args) => Promise.resolve().then(() => BACKEND[fn](...args
 const readAny = (type, id, wallet, net) => server('readAny', type, id, wallet, net);
 const positionsOf = (w, net) => server('positionsOf', w, net);
 const positionsOfV4 = (w, net) => server('positionsOfV4', w, net);
-const NET_NAMES = { eth: 'Ethereum', base: 'Base', arb: 'Arbitrum', op: 'Optimism', pol: 'Polygon', bnb: 'BNB Chain' };
+const NET_NAMES = { eth: 'Ethereum', base: 'Base', arb: 'Arbitrum', op: 'Optimism', pol: 'Polygon', bnb: 'BNB Chain', rh: 'Robinhood Chain', xl: 'X Layer' };
 
 // ---------- math ----------
 // raw amounts for pool price (raw token1/token0) pr
@@ -742,6 +787,7 @@ async function load(key) {
     current = { pos };
     addSaved(k, '(' + (net === 'eth' ? '' : netName + ' · ') + type.toUpperCase() + ') ' + pos.t0.symbol + '/' + pos.t1.symbol + ' ' + (pos.fee / 10000) + '%');
     fillInputs(); render();
+    handleRangeState(pos);
     persistEntry();
     status('Actualizado: ' + (pos.shareLabel ? pos.shareLabel + '. ' : '') + 'bloque ' + pos.block.toLocaleString('es-VE') + ', ' + new Date(pos.ts * 1000).toLocaleString('es-VE') + '.');
   } catch (e) {
@@ -1006,6 +1052,117 @@ function drawChart(m, B, Q) {
 }
 function niceStep(s) { const e = Math.pow(10, Math.floor(Math.log10(s))); const f = s / e; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * e; }
 
+// ---------- alertas de rango ----------
+const ALERT_POLL_MS = 60000;
+let alertsOn = false, alertTimer = null, alertPolling = false;
+
+function rangeStateOf(pos) {
+  if (!pos || !(Number(pos.liquidity) > 0)) return 'closed';
+  return pos.tick >= pos.tl && pos.tick < pos.tu ? 'in' : 'out';
+}
+function rangeTransition_(prev, next) {
+  if (prev === 'in' && next === 'out') return 'out';
+  if (prev === 'out' && next === 'in') return 'in';
+  return null;
+}
+function rangeAlertCopy(kind, pos) {
+  const pair = ((pos.t0 && pos.t0.symbol) || '?') + '/' + ((pos.t1 && pos.t1.symbol) || '?');
+  const net = pos.netName || NET_NAMES[pos.net] || 'la red';
+  if (kind === 'out') return { title: 'Pool fuera de rango', text: pair + ' salió de su rango en ' + net + '. Revisa la posición cuando puedas.' };
+  return { title: 'Pool de nuevo en rango', text: pair + ' volvió a entrar en su rango en ' + net + '.' };
+}
+function showRangeAlert(kind, pos) {
+  const c = rangeAlertCopy(kind, pos), box = $('rangeAlert');
+  txt('rangeAlertTitle', c.title); txt('rangeAlertText', c.text);
+  box.classList.remove('hidden', 'in', 'out'); box.classList.add(kind);
+}
+async function notifyRange(kind, pos) {
+  const c = rangeAlertCopy(kind, pos);
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    const title = 'Monitor Uniswap — ' + c.title;
+    const opts = { body: c.text, tag: 'monitor-uniswap-range-' + pos.id, renotify: true, icon: 'icono-192.png', data: { url: './' } };
+    let shown = false;
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && typeof reg.showNotification === 'function') { await reg.showNotification(title, opts); shown = true; }
+      }
+    } catch (e) {}
+    if (!shown) {
+      try {
+        const n = new Notification(title, opts);
+        n.onclick = () => { try { window.focus(); } catch (e) {} n.close(); };
+      } catch (e) {}
+    }
+  }
+  if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+}
+function handleRangeState(pos) {
+  const next = rangeStateOf(pos), key = 'range:' + pos.id;
+  const prev = store.get(key, null);
+  if (prev === next) return;
+  store.set(key, next);
+  if (!alertsOn) return;
+  const kind = rangeTransition_(prev, next);
+  if (!kind) return;
+  showRangeAlert(kind, pos);
+  notifyRange(kind, pos);
+}
+function refreshAlertUi() {
+  const btn = $('btnAlerts'), note = $('alertState');
+  if (!btn || !note) return;
+  btn.textContent = alertsOn ? 'Desactivar alertas' : 'Activar alertas de rango';
+  btn.setAttribute('aria-pressed', alertsOn ? 'true' : 'false');
+  if (!alertsOn) {
+    note.textContent = 'Las alertas están desactivadas. Al activarlas se revisa la posición cargada cada 60 s mientras la app siga abierta.';
+    return;
+  }
+  const supports = typeof Notification !== 'undefined';
+  const permission = supports ? Notification.permission : '';
+  let msg = 'Alertas activas para la posición cargada. Comprobación cada 60 s; el aviso aparece en la app';
+  if (permission === 'granted') msg += ' y como notificación del sistema.';
+  else if (permission === 'denied') msg += '; el navegador bloqueó las notificaciones del sistema.';
+  else if (!supports) msg += '; este navegador no admite notificaciones del sistema.';
+  else msg += '. Para notificaciones del sistema, permite el permiso del sitio.';
+  note.textContent = msg;
+}
+function stopAlertTimer() {
+  if (alertTimer !== null) { clearInterval(alertTimer); alertTimer = null; }
+}
+function startAlertTimer() {
+  stopAlertTimer();
+  if (alertsOn) alertTimer = setInterval(pollRangeAlert, ALERT_POLL_MS);
+}
+async function pollRangeAlert() {
+  if (!alertsOn || !current || alertPolling || $('btnLoad').disabled) return;
+  const before = current, pos = before.pos;
+  const kind = pos.kind || 'v3', net = pos.net || 'eth';
+  const rawId = String(pos.id).split(':').pop();
+  const wallet = kind === 'v2' && pos.owner && pos.owner !== pos.pool ? pos.owner : '';
+  alertPolling = true;
+  try {
+    const fresh = await readAny(kind, rawId, wallet, net);
+    if (current !== before || !alertsOn) return;
+    store.set('pos:' + fresh.id, fresh);
+    current = { pos: fresh };
+    render();
+    handleRangeState(fresh);
+  } catch (e) {
+    // Un fallo puntual de red no interrumpe la monitorización; se reintenta en el siguiente ciclo.
+  } finally { alertPolling = false; }
+}
+async function toggleAlerts() {
+  alertsOn = !alertsOn;
+  store.set('alerts', alertsOn);
+  if (alertsOn) {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch (e) {}
+    }
+    startAlertTimer();
+  } else stopAlertTimer();
+  refreshAlertUi();
+}
+
 // ---------- events ----------
 $('btnLoad').addEventListener('click', () => load(curKey()));
 $('tokenId').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(curKey()); });
@@ -1047,6 +1204,8 @@ $('btnInvert').addEventListener('click', () => {
   if (c.entry > 0) { patch.entry = 1 / c.entry; if (c.entryUsd > 0) patch.entryUsd = c.entryUsd / c.entry; }
   saveCfg(current.pos.id, patch); fillInputs(); render(); persistEntry();
 });
+$('btnAlerts').addEventListener('click', toggleAlerts);
+$('rangeAlertClose').addEventListener('click', () => $('rangeAlert').classList.add('hidden'));
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 
 // ---------- registro diario en Google Drive (hoja de cálculo + Apps Script) ----------
@@ -1313,6 +1472,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 // start
 (async () => {
   try { S = await server('getSettings'); } catch (e) { S = {}; }
+  alertsOn = !!store.get('alerts', false);
+  refreshAlertUi();
+  startAlertTimer();
   $('wallet').value = store.get('wallet', '');
   renderSaved();
   const last = store.get('last', null);
