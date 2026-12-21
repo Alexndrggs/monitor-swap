@@ -135,7 +135,8 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
       <div class="card tile"><span class="l" id="t_tokB_l">Rendimiento token 1</span><span class="v" id="t_tokB">—</span><span class="note" id="t_tokB_n"></span></div>
       <div class="card tile"><span class="l" id="t_tokQ_l">Rendimiento token 2</span><span class="v" id="t_tokQ">—</span><span class="note" id="t_tokQ_n"></span></div>
       <div class="card tile"><span class="l">Comisiones</span><span class="v" id="t_fees">—</span><span class="note" id="t_fees_n"></span></div>
-      <div class="card tile"><span class="l">Comisiones para cubrir la IL en el peor caso</span><span class="v" id="t_il_req">—</span><span class="note" id="t_il_req_n"></span></div>
+      <div class="card tile"><span class="l">Valor justo de comisiones</span><span class="v" id="t_il_req">—</span><span class="note" id="t_il_req_n"></span></div>
+      <div class="card tile"><span class="l">Días necesarios para valor justo</span><span class="v" id="t_il_days">—</span><span class="note" id="t_il_days_n"></span></div>
       <div class="card tile"><span class="l"><span id="t_total_lbl">Posición v3</span> + comisiones</span><span class="v" id="t_total">—</span><span class="note" id="t_total_n"></span></div>
       <div class="card tile"><span class="l"><span id="t_vshold_lbl">v3</span> frente a HODL</span><span class="v" id="t_vshold">—</span><span class="note" id="t_vshold_n"></span></div>
       <div class="card tile"><span class="l">Valor actual HODL</span><span class="v" id="t_hold">—</span><span class="note" id="t_hold_n"></span></div>
@@ -226,7 +227,7 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
     <section class="card">
       <details>
         <summary style="cursor:pointer"><h2 style="display:inline">Cómo se calcula</h2></summary>
-        <p class="note" id="howNote" style="margin-top:10px">Las cantidades actuales y las comisiones sin reclamar se leen del contrato de Uniswap v3 (positions y una simulación de collect). Los precios USD de WETH y WBTC vienen de Chainlink (ETH/USD y BTC/USD); USDC, USDT y DAI se toman a $1. Las cantidades iniciales se calculan con la liquidez actual al precio de entrada (exacto si no añadiste ni retiraste liquidez después). HODL guarda esas cantidades iniciales. v2 reparte el capital 50/50 en rango completo; sus comisiones = comisiones de tu posición ÷ eficiencia de capital, suponiendo que el precio estuvo siempre en rango. APR = comisiones / capital × 365 / días. El cuadro de comisiones para cubrir la IL compara HODL con la posición sin comisiones en ambos límites del rango y en el precio actual; en rango completo muestra «Sin límite finito» porque la pérdida frente a HODL puede crecer indefinidamente.</p>
+        <p class="note" id="howNote" style="margin-top:10px">Las cantidades actuales y las comisiones sin reclamar se leen del contrato de Uniswap v3 (positions y una simulación de collect). Los precios USD de WETH y WBTC vienen de Chainlink (ETH/USD y BTC/USD); USDC, USDT y DAI se toman a $1. Las cantidades iniciales se calculan con la liquidez actual al precio de entrada (exacto si no añadiste ni retiraste liquidez después). HODL guarda esas cantidades iniciales. v2 reparte el capital 50/50 en rango completo; sus comisiones = comisiones de tu posición ÷ eficiencia de capital, suponiendo que el precio estuvo siempre en rango. APR = comisiones / capital × 365 / días. El valor justo de comisiones compara HODL con la posición sin comisiones en ambos límites del rango y en el precio actual; en rango completo muestra «Sin límite finito» porque la pérdida frente a HODL puede crecer indefinidamente. Los días necesarios restan las comisiones ya ganadas al valor justo y dividen lo que falta entre el rendimiento medio diario.</p>
       </details>
     </section>
   </div>
@@ -750,6 +751,18 @@ function ilCriticalFees(m, fullRange) {
   return { required: Math.max(0, best.required), at: best.at || 'el rango analizado', unlimited: false };
 }
 
+/** Días restantes para alcanzar el valor justo al ritmo medio diario observado. */
+function fairFeeDays(required, feesEarned, averagePerDay) {
+  if (required == null || !isFinite(required) || required < 0 || !isFinite(feesEarned)) {
+    return { days: null, remaining: null, covered: false };
+  }
+  const remaining = Math.max(0, required - feesEarned);
+  if (remaining <= 1e-9) return { days: 0, remaining: 0, covered: true };
+  if (!(averagePerDay > 0) || !isFinite(averagePerDay)) return { days: null, remaining, covered: false };
+  const days = remaining / averagePerDay;
+  return { days: isFinite(days) && days >= 0 ? days : null, remaining, covered: false };
+}
+
 // ---------- format ----------
 const nf = (d) => new Intl.NumberFormat('es-VE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (v) => (v == null || !isFinite(v) ? '—' : '$' + nf(Math.abs(v) >= 10000 ? 0 : 2).format(v));
@@ -931,6 +944,29 @@ function render() {
       (diff >= 0 ? (diff > 0 ? 'Cubierta; sobran ' + usd(diff) + '.' : 'Cubierta exactamente.') : 'Faltan ' + usd(-diff) + '.'));
   }
   const rEl = txt('t_range', Number(pos.liquidity) === 0 ? 'Cerrada' : fullR ? 'Rango completo' : inRange ? 'En rango' : 'Fuera de rango');
+  const daysEl = txt('t_il_days', '—'), fairDays = (!m.usdKnown || ilReq.unlimited || ilReq.required == null)
+    ? { days: null, remaining: null, covered: false }
+    : fairFeeDays(ilReq.required, fees3, perDay);
+  daysEl.classList.remove('ok', 'bad', 'warn');
+  if (!m.usdKnown) {
+    txt('t_il_days_n', 'Indica el precio USD para estimar los días.');
+  } else if (ilReq.unlimited || ilReq.required == null) {
+    txt('t_il_days_n', 'No hay un valor justo finito que alcanzar en rango completo.');
+    daysEl.classList.add('warn');
+  } else if (fairDays.covered) {
+    txt('t_il_days', '0 días');
+    daysEl.classList.add('ok');
+    txt('t_il_days_n', 'Valor justo ya cubierto por ' + usd(fees3) + ' en comisiones acumuladas.');
+  } else if (fairDays.days == null) {
+    daysEl.classList.add('warn');
+    txt('t_il_days_n', !(days > 0)
+      ? 'Indica la fecha de apertura para calcular el rendimiento medio diario.'
+      : 'Faltan ' + usd(fairDays.remaining) + ' y el rendimiento medio diario no es positivo.');
+  } else {
+    txt('t_il_days', fairDays.days < 0.1 ? '<0,1 días' : nf(1).format(fairDays.days) + ' días');
+    daysEl.classList.add('warn');
+    txt('t_il_days_n', 'Restan ' + usd(fairDays.remaining) + ' al ritmo medio de ' + usd(perDay) + '/día, usando ' + usd(fees3) + ' ya ganadas.');
+  }
   rEl.classList.remove('ok', 'bad'); rEl.classList.add(inRange && Number(pos.liquidity) > 0 ? 'ok' : 'bad');
   txt('t_range_n', inRange ? 'A ' + pct((m.P1 - m.Pa) / m.P1) + ' del mínimo y ' + pct((m.Pb - m.P1) / m.P1) + ' del máximo' : (m.P1 <= m.Pa ? 'Todo en ' + B + ', no cobra comisiones' : 'Todo en ' + Q + ', no cobra comisiones'));
   txt('t_range_p', 'Precio actual:\n1 ' + B + ' = ' + pfmt(m.P1) + ' ' + Q + '\n1 ' + Q + ' = ' + pfmt(1 / m.P1) + ' ' + B);
