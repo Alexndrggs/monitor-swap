@@ -910,8 +910,7 @@ function render() {
   const vh = $('t_vshold'); vh.replaceChildren();
   const vsPct = holdTot > 0 ? v3.vsHold / holdTot : 0;
   const a = document.createElement('span'); a.className = 'nowrap'; a.textContent = sUsd(v3.vsHold);
-  const b = document.createElement('span'); b.className = 'nowrap small'; b.textContent = days ? sPct(vsPct * 365 / days) + ' APR' : sPct(vsPct);
-  vh.append(a, b); cls(vh, v3.vsHold);
+  vh.append(a); cls(vh, v3.vsHold);
   const il = holdTok > 0 ? (v3tok - holdTok) / holdTok : 0;
   txt('t_vshold_n', (v3.vsHold >= 0 ? 'Ganancia' : 'Pérdida') + ' vs HODL con comisiones: ' + sPct(vsPct) + ' · Pérdida impermanente sin comisiones: ' + sPct(il));
   txt('t_hold', usd(holdTot));
