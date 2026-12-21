@@ -91,7 +91,8 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
       <label id="lblId">ID del NFT de la posición<input id="tokenId" inputmode="numeric" placeholder="ej. 1234567"></label>
       <button class="primary" id="btnLoad">Cargar / actualizar</button>
       <label>…o busca por wallet<input id="wallet" placeholder="0x…"></label>
-      <button id="btnWallet">Buscar posiciones</button>
+      <button type="button" id="btnWallet">Buscar posiciones</button>
+      <button type="button" id="btnClearPos" title="Borra el ID, la wallet y la posición mostrada; no elimina las posiciones guardadas">Borrar datos</button>
     </div>
     <div class="chips" id="saved"></div>
     <div class="chips" id="found"></div>
@@ -181,6 +182,7 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
         <button id="btnRegSync">Actualizar registros</button>
         <button id="btnRegOpen">Abrir la hoja</button>
         <button id="btnRegCopy">Copiar fila para «Posiciones»</button>
+        <button type="button" id="btnRegClear" title="Borra de este navegador el enlace de la hoja, la URL del Web App y la clave del registro">Borrar datos del registro</button>
       </div>
       <p class="status" id="regNote"></p>
       <div id="regBody"></div>
@@ -732,6 +734,7 @@ const txt = (id, t) => { const el = $(id); el.textContent = t; return el; };
 
 // ---------- state ----------
 let current = null; // {pos}
+let loadSeq = 0;
 function cfgFor(id) { return Object.assign({ open: '', entry: null, entryUsd: null, capital: null, collected: 0, invert: null, usd0: null }, DEFAULTS[id] || {}, store.get('cfg:' + id, {})); }
 function saveCfg(id, patch) { const c = Object.assign(store.get('cfg:' + id, {}), patch); store.set('cfg:' + id, c); }
 function savedList() { return store.get('list', []); }
@@ -771,6 +774,7 @@ async function load(key) {
   const [type, raw, net] = parseKey(key || '');
   const id = String(raw).trim();
   if (!id) { status('Escribe un ID o una dirección.', true); return; }
+  const loadSeqNow = ++loadSeq;
   const wallet = $('wallet').value.trim();
   const sid0 = type === 'v3' ? id : type + ':' + (type === 'v2' ? id.toLowerCase() : id);
   const sid = net === 'eth' ? sid0 : net + ':' + sid0;
@@ -782,18 +786,21 @@ async function load(key) {
   $('btnLoad').disabled = true;
   try {
     const pos = await readAny(type, id, type === 'v2' ? wallet : '', net);
+    if (loadSeqNow !== loadSeq) return;
     store.set('pos:' + pos.id, pos);
     store.set('last', k);
     current = { pos };
+    refreshAlertUi();
     addSaved(k, '(' + (net === 'eth' ? '' : netName + ' · ') + type.toUpperCase() + ') ' + pos.t0.symbol + '/' + pos.t1.symbol + ' ' + (pos.fee / 10000) + '%');
     fillInputs(); render();
     handleRangeState(pos);
     persistEntry();
     status('Actualizado: ' + (pos.shareLabel ? pos.shareLabel + '. ' : '') + 'bloque ' + pos.block.toLocaleString('es-VE') + ', ' + new Date(pos.ts * 1000).toLocaleString('es-VE') + '.');
   } catch (e) {
+    if (loadSeqNow !== loadSeq) return;
     const isNet = /failed to fetch|networkerror|load failed|rpc http/i.test(String(e && e.message));
     status('No se pudo leer la posición: ' + (isNet ? 'no hay conexión con los nodos de ' + netName + '. Si estás en la vista previa del chat, ábrela en tu navegador (la vista previa bloquea internet).' : e.message) + (cached ? ' Se muestran los últimos datos guardados.' : ''), true);
-  } finally { $('btnLoad').disabled = false; }
+  } finally { if (loadSeqNow === loadSeq) $('btnLoad').disabled = false; }
 }
 
 function fillInputs() {
@@ -1117,6 +1124,10 @@ function refreshAlertUi() {
     note.textContent = 'Las alertas están desactivadas. Al activarlas se revisa la posición cargada cada 60 s mientras la app siga abierta.';
     return;
   }
+  if (!current) {
+    note.textContent = 'Alertas activas, pero no hay una posición cargada. Carga una posición para reanudar la comprobación cada 60 s.';
+    return;
+  }
   const supports = typeof Notification !== 'undefined';
   const permission = supports ? Notification.permission : '';
   let msg = 'Alertas activas para la posición cargada. Comprobación cada 60 s; el aviso aparece en la app';
@@ -1167,6 +1178,22 @@ async function toggleAlerts() {
 $('btnLoad').addEventListener('click', () => load(curKey()));
 $('tokenId').addEventListener('keydown', (e) => { if (e.key === 'Enter') load(curKey()); });
 $('ptype').addEventListener('change', () => { updLabel(); });
+$('btnClearPos').addEventListener('click', () => {
+  loadSeq++;
+  $('tokenId').value = '';
+  $('wallet').value = '';
+  store.set('wallet', null);
+  store.set('last', null);
+  current = null;
+  REG.data = null; REG.alvo = null; REG.at = null;
+  $('found').replaceChildren();
+  $('btnLoad').disabled = false;
+  $('main').classList.add('hidden');
+  $('rangeAlert').classList.add('hidden');
+  renderSaved();
+  refreshAlertUi();
+  status('Datos de posición borrados. Escribe un ID o una wallet para cargar otra posición.');
+});
 $('btnWallet').addEventListener('click', async () => {
   const w = $('wallet').value.trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(w)) { status('Dirección de wallet no válida.', true); return; }
@@ -1213,7 +1240,7 @@ let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTime
 // 12:00 GMT es el script de Google (RegistroUniswap.gs), no este navegador.
 function persistEntry() {} // el cuadro "Registro de entrada" se eliminó
 
-const REG = { data: null, at: null, cargando: null };
+const REG = { data: null, at: null, clave: null, seq: 0 };
 const REG_KEY_MIN = 32, REG_KEY_MAX = 256;
 const regNum = (v) => (v == null || v === '' || !isFinite(Number(v)) ? null : Number(v));
 const regFecha = (v) => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d:\d\d)/.exec(String(v || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] : String(v || '—'); };
@@ -1353,12 +1380,15 @@ async function regLeer(force) {
   if (!rawUrl || !url || !regClaveValida() || !p) { REG.data = null; regPintar(); return; }
   const clave = regKeyFor(String(p.red || '').toLowerCase(), p.tipo, p.id);
   if (!force && REG.data && REG.clave === clave) { regPintar(); return; }
+  const seq = ++REG.seq;
   regNota('Leyendo los registros de la hoja…');
   try {
     const j = await regSolicitar_({ accion: 'estado', pos: clave });
+    if (seq !== REG.seq) return;
     if (!j.ok) { REG.data = null; REG.clave = clave; regPintar(j.error); return; }
     REG.data = j; REG.clave = clave; REG.at = new Date();
   } catch (e) {
+    if (seq !== REG.seq) return;
     REG.data = null; REG.clave = clave;
     regPintar('No se pudo leer el historial: ' + (e && e.message ? e.message : 'error de red') + '.');
     return;
@@ -1448,6 +1478,12 @@ $('regKey').value = store.get('regKey', '');
 $('btnRegSend').addEventListener('click', regEnviar);
 $('btnRegSync').addEventListener('click', () => { REG.data = null; regLeer(true); });
 $('btnRegCopy').addEventListener('click', regCopiar);
+$('btnRegClear').addEventListener('click', () => {
+  ['regSheet', 'regWebApp', 'regKey'].forEach((id) => { $(id).value = ''; store.set(id, null); });
+  REG.data = null; REG.at = null; REG.clave = null; REG.alvo = null;
+  REG.seq++;
+  regPintar();
+});
 $('btnRegOpen').addEventListener('click', () => {
   const u = regSheetUrl();
   if (u) window.open(u, '_blank', 'noopener');
