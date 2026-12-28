@@ -14,8 +14,8 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root{--bg:#f7f6f3;--panel:#fff;--fg:#1f1e1b;--muted:#6b6862;--line:#e4e1da;--ok:#1a7f4b;--bad:#b42318;--warn:#a15c07;--c1:#2f6fdf;--c2:#d97a18;--c3:#7a5cc7;--band:rgba(47,111,223,.08);--grid:#ecebe6;--input:#fff;--title-glow:rgba(47,111,223,.45)}
-@media (prefers-color-scheme: dark){:root{--bg:#161614;--panel:#201f1d;--fg:#ecebe6;--muted:#a3a09a;--line:#34322e;--ok:#4cc38a;--bad:#f2766b;--warn:#e7a54a;--c1:#6b9bff;--c2:#f0a050;--c3:#a98bf0;--band:rgba(107,155,255,.1);--grid:#2b2a27;--input:#181816;--title-glow:rgba(107,155,255,.65)}}
+:root{--bg:#f7f6f3;--panel:#fff;--fg:#1f1e1b;--muted:#6b6862;--line:#e4e1da;--ok:#1a7f4b;--bad:#b42318;--warn:#a15c07;--c1:#2f6fdf;--c2:#d97a18;--c3:#7a5cc7;--band:rgba(47,111,223,.08);--grid:#ecebe6;--input:#fff;--title-glow:rgba(62,230,143,.5)}
+@media (prefers-color-scheme: dark){:root{--bg:#161614;--panel:#201f1d;--fg:#ecebe6;--muted:#a3a09a;--line:#34322e;--ok:#4cc38a;--bad:#f2766b;--warn:#e7a54a;--c1:#6b9bff;--c2:#f0a050;--c3:#a98bf0;--band:rgba(107,155,255,.1);--grid:#2b2a27;--input:#181816;--title-glow:rgba(62,230,143,.68)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;line-height:1.4}
 .wrap{max-width:1200px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:16px}
@@ -27,14 +27,14 @@ h2{font-size:1rem;font-weight:600;margin:0}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .bar label{min-width:150px;flex:1}
 .top-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-.top-actions #btnAlerts[aria-pressed="true"]{border-color:var(--c1);color:var(--c1);box-shadow:0 0 8px var(--band)}
+.top-actions #btnAlerts[aria-pressed="true"]{border-color:rgba(94,234,169,.9);box-shadow:0 0 16px rgba(60,220,155,.4),inset 0 0 12px rgba(60,220,155,.12)}
 .live-btn{display:inline-flex;align-items:center;gap:9px;border-radius:999px;padding:9px 20px;font-weight:600;letter-spacing:.01em;color:#5eeaa9;background:linear-gradient(180deg,#132a30,#0c1c23);border:1px solid rgba(72,200,160,.6);text-shadow:0 0 6px rgba(72,230,165,.75),0 0 14px rgba(72,230,165,.45);box-shadow:0 0 12px rgba(60,220,155,.22),inset 0 0 10px rgba(60,220,155,.08);transition:box-shadow .18s ease,border-color .18s ease,transform .12s ease}
 .live-btn::before{content:"";width:9px;height:9px;border-radius:50%;background:#3ee68f;box-shadow:0 0 5px #3ee68f,0 0 11px rgba(62,230,143,.85),0 0 18px rgba(62,230,143,.5);flex:0 0 auto}
 .live-btn:hover:not(:disabled){border-color:rgba(94,234,169,.9);box-shadow:0 0 16px rgba(60,220,155,.4),inset 0 0 12px rgba(60,220,155,.12)}
 .live-btn:active:not(:disabled){transform:translateY(1px)}
 .live-btn:focus-visible{outline:2px solid #5eeaa9;outline-offset:2px}
-@media (max-width:420px){.top-actions{gap:6px}.top-actions button{font-size:.78rem;padding:8px 10px}.top-actions .live-btn{padding:8px 14px;gap:7px}.top-actions .live-btn::before{width:8px;height:8px}}
-@media (max-width:340px){.top-actions{gap:5px}.top-actions button{font-size:.7rem;padding:7px 8px}.top-actions .live-btn{padding:7px 10px;gap:5px}.top-actions .live-btn::before{width:7px;height:7px}}
+@media (max-width:420px){.top-actions{gap:6px}.top-actions button{font-size:.78rem;padding:8px 10px}.top-actions .live-btn{padding:8px 10px;gap:6px}.top-actions .live-btn::before{width:7px;height:7px}}
+@media (max-width:340px){.top-actions{gap:5px}.top-actions button{font-size:.7rem;padding:7px 8px}.top-actions .live-btn{padding:7px 8px;gap:5px}.top-actions .live-btn::before{width:7px;height:7px}}
 label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}
 input,select{font:inherit;font-size:.95rem;color:var(--fg);background:var(--input);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
 button{font:inherit;font-size:.88rem;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:8px 14px;cursor:pointer;white-space:nowrap}
@@ -91,7 +91,7 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
   </div>
 
   <div class="top-actions">
-    <button type="button" id="btnAlerts" aria-pressed="false">Activar alertas de rango</button>
+    <button type="button" class="live-btn" id="btnAlerts" aria-pressed="false">Activar alertas de rango</button>
     <button type="button" class="live-btn" id="btnLoad">Cargar / actualizar</button>
   </div>
 
