@@ -26,7 +26,15 @@ h2{font-size:1rem;font-weight:600;margin:0}
 .card details > * + *{margin-top:10px}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .bar label{min-width:150px;flex:1}
-.load-bar{display:flex;justify-content:center}
+.top-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.top-actions #btnAlerts[aria-pressed="true"]{border-color:var(--c1);color:var(--c1);box-shadow:0 0 8px var(--band)}
+.live-btn{display:inline-flex;align-items:center;gap:9px;border-radius:999px;padding:9px 20px;font-weight:600;letter-spacing:.01em;color:#5eeaa9;background:linear-gradient(180deg,#132a30,#0c1c23);border:1px solid rgba(72,200,160,.6);text-shadow:0 0 6px rgba(72,230,165,.75),0 0 14px rgba(72,230,165,.45);box-shadow:0 0 12px rgba(60,220,155,.22),inset 0 0 10px rgba(60,220,155,.08);transition:box-shadow .18s ease,border-color .18s ease,transform .12s ease}
+.live-btn::before{content:"";width:9px;height:9px;border-radius:50%;background:#3ee68f;box-shadow:0 0 5px #3ee68f,0 0 11px rgba(62,230,143,.85),0 0 18px rgba(62,230,143,.5);flex:0 0 auto}
+.live-btn:hover:not(:disabled){border-color:rgba(94,234,169,.9);box-shadow:0 0 16px rgba(60,220,155,.4),inset 0 0 12px rgba(60,220,155,.12)}
+.live-btn:active:not(:disabled){transform:translateY(1px)}
+.live-btn:focus-visible{outline:2px solid #5eeaa9;outline-offset:2px}
+@media (max-width:420px){.top-actions{gap:6px}.top-actions button{font-size:.78rem;padding:8px 10px}.top-actions .live-btn{padding:8px 14px;gap:7px}.top-actions .live-btn::before{width:8px;height:8px}}
+@media (max-width:340px){.top-actions{gap:5px}.top-actions button{font-size:.7rem;padding:7px 8px}.top-actions .live-btn{padding:7px 10px;gap:5px}.top-actions .live-btn::before{width:7px;height:7px}}
 label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}
 input,select{font:inherit;font-size:.95rem;color:var(--fg);background:var(--input);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
 button{font:inherit;font-size:.88rem;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:8px 14px;cursor:pointer;white-space:nowrap}
@@ -63,8 +71,6 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 .toast strong{display:block;margin-bottom:2px;font-size:.95rem}
 .toast span{display:block;font-size:.84rem;color:var(--muted)}
 .toast button{flex:0 0 auto;padding:3px 9px;line-height:1.2;font-size:1rem;border-radius:999px}
-.alerts-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.alerts-bar button[aria-pressed="true"]{border-color:var(--c1);color:var(--c1)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:.82rem;cursor:pointer;background:var(--panel)}
 .chip.on{border-color:var(--c1);color:var(--c1)}
@@ -76,12 +82,17 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
 <div class="wrap">
   <header>
     <h1>Monitor de posiciones Uniswap</h1>
-    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain, Robinhood Chain o X Layer; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). La configuración y los datos editables se guardan en este navegador. Las consultas on-chain se envían a proveedores públicos (RPC y, si está disponible, Blockscout); si activas el Registro Diario, los datos de la posición y la clave se envían por HTTPS a tu propio Google Apps Script.</p>
+    <p class="note">Lee tu posición directamente de la blockchain (Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Chain, Robinhood Chain o X Layer; contratos de Uniswap v2, v3 o v4 y oráculos Chainlink de cada red). La configuración y los datos editables se guardan en este navegador. Las consultas on-chain se envían a proveedores públicos (RPC y, si está disponible, Blockscout); si activas el Registro Diario, los datos de la posición y la clave se envían por HTTPS a tu propio Google Apps Script. <span id="alertState">Las alertas están desactivadas. Al activarlas se revisa la posición cargada cada 60 s mientras la app siga abierta.</span></p>
   </header>
 
   <div id="rangeAlert" class="toast hidden" role="alert" aria-live="assertive">
     <div class="toast-body"><strong id="rangeAlertTitle"></strong><span id="rangeAlertText"></span></div>
     <button type="button" id="rangeAlertClose" aria-label="Cerrar aviso">×</button>
+  </div>
+
+  <div class="top-actions">
+    <button type="button" id="btnAlerts" aria-pressed="false">Activar alertas de rango</button>
+    <button type="button" class="live-btn" id="btnLoad">Cargar / actualizar</button>
   </div>
 
   <section class="card">
@@ -100,10 +111,6 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
       <p class="status" id="status">Escribe un ID y pulsa "Cargar / actualizar".</p>
     </details>
   </section>
-  <div class="load-bar">
-    <button class="primary" id="btnLoad">Cargar / actualizar</button>
-  </div>
-
   <div id="main" class="hidden" style="display:flex;flex-direction:column;gap:16px">
     <section class="card">
       <details id="inputsDetails">
@@ -124,13 +131,6 @@ dl.facts dt{color:var(--muted);font-size:.76rem}dl.facts dd{margin:0}
     </section>
 
     <p id="take" style="margin:0;font-size:1rem"></p>
-
-    <section class="card">
-      <div class="alerts-bar">
-        <button type="button" id="btnAlerts" aria-pressed="false">Activar alertas de rango</button>
-        <span class="note" id="alertState">Las alertas están desactivadas. Al activarlas se revisa la posición cargada cada 60 s mientras la app siga abierta.</span>
-      </div>
-    </section>
 
     <section class="tiles">
       <div class="card tile"><span class="l">APR por comisiones</span><span class="v" id="t_apr">—</span><span class="note" id="t_apr_n"></span></div>
